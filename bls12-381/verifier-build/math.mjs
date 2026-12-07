@@ -274,7 +274,7 @@ const fxSpec = () => { const p1 = [135208n, 67633n]; const vx = mod(2n + 4n * p1
     'all-identity': synthetic([0n, mod(-29n * Fr.inv(42n), r)], 0n, 0n, 0n),
   }; };
 // snarkjs-form fixtures -> the bench shape (noble points); every fixture re-checked by groth16Holds below
-const fromSnarkjs = (fx) => {
+export const fromSnarkjs = (fx) => {
   const g1 = (a) => G1.fromAffine({x: BigInt(a[0]), y: BigInt(a[1])});
   const g2 = (a) => G2.fromAffine({x: {c0: BigInt(a[0][0]), c1: BigInt(a[0][1])}, y: {c0: BigInt(a[1][0]), c1: BigInt(a[1][1])}});
   return {inputs: fx.inputs.map(BigInt), proof: {a: g1(fx.proof.pi_a), b: g2(fx.proof.pi_b), c: g1(fx.proof.pi_c)}};

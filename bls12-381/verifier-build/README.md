@@ -112,17 +112,45 @@ BLS_VK_FIXTURES=… WIT=committed,proof1,zero,max node check.mjs
 BLS_VK_FIXTURES=… node redteam.mjs redteam.json redteam-report-ourvk.json
 ```
 
+## THE LIVENESS SWEEP UNDER OUR VK — 64/64 GREEN (2026-12-07, the same day)
+
+The gen-sweep-proofs pattern executed: under a ceremony key no trapdoor exists, so the
+sweep mints REAL proofs with snarkjs from seeded-random witnesses and measures the true
+distribution.
+
+- **`gen-sweep-inputs-bls12381.mjs`** (the repo `bls12-381/` dir): 64 seeded (`sweep-bls-v1a`)
+  random transfer-class witnesses — conservation-exact, randomized value splits + ownerPub +
+  nk + rho/r secrets per case; the tree/actionHash machinery verbatim from the 5-fixture
+  generator.
+- The VPS driver minted **64 proofs** under `pool4_bls_final.zkey` (`wtns calculate` →
+  `groth16 prove` → `groth16 verify` — every case snarkjs-verified "OK!", ~9 s per case).
+- **`sweep-ours-bls.mjs`** (the bench-side runner, under `BLS_VK_FIXTURES`): every proof
+  through the real bch-2026 VM both modes.
+
+**RESULT: 64 cases, 0 failed** — every proof valid consensus + standard, every unlocking
+≤ 10,000 B, every tx ≤ 100,000 B. **n_q range 81..101** (the toy sweep's forced extremes
+[44, 116] stay unreachable under a ceremony key — the honest limitation, the BN254
+REVIEW.md §6 class). The minimum margins across the 64-proof sample:
+
+| input | min standard | min consensus | at case |
+|---|---|---|---|
+| 0 | 19.81% | 20.69% | sweep #42 |
+| 1 | 6.32% | 6.55% | sweep #19 |
+| 2 | 6.28% | 6.51% | sweep #3 |
+| 3 | **6.25%** | 6.51% | sweep #16 |
+
+The ~6.25% standard floor is stable across the toy sweep (6.18%), the 5-fixture check
+(6.31%), and the 64-real-proof sweep — the class floor under any key. The op-cost spread
+across random statements is wide (input 0: 1.29M..5.29M op — the GLS nibble work varies
+with the statement), all inside budget. Report: `ours-sweep-report.json`.
+
 ## What remains (the next tranches, in pipeline order)
 
-1. **The liveness sweep under our VK** — `measure.mjs`/`sweep.mjs`'s synthetic mints
-   are dead under a ceremony key; the BN254 answer applies: mint N seeded REAL proofs
-   with snarkjs (the `gen-sweep-proofs` pattern), run them through the bench's
-   `check`/`sweep` evaluation, and measure the true worst-case margins + n_q range.
-2. **The role-2 HOOK port** — the pool hook, the walk scripts, the carrier/actionHash:
+1. **The role-2 HOOK port** — the pool hook, the walk scripts, the carrier/actionHash:
    all SHA-256-based and curve-independent per the migration record; the program gains
    the hook's role-2 code (the BN254 `v3-graph-pin` pattern — GRAPH/pins edits against
    this bench's generator).
-3. **The pool-shaped gates** — the acceptance suite (the 29/29-class), the extended
+2. **The pool-shaped gates** — the acceptance suite (the 29/29-class), the extended
    red team, the funded-scenario sweep — under the hooked BLS program.
-4. **The chipnet dress rehearsal** → mainnet on the user's GO (the EF-disclosure
+3. **The chipnet dress rehearsal** → mainnet on the user's GO (the EF-disclosure
    gate holds at the final deploy cut).

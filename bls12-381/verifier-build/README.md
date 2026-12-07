@@ -1,0 +1,128 @@
+# The BLS12-381 on-chain verifier under OUR ceremony VK — the build gate (2026-12-07)
+
+The migration-pipeline step 4 tranche: the **role-2-shaped BLS12-381 Groth16 on-chain
+verifier built and gated under OUR three-slot ceremony key** (`pool4_bls_final.zkey`,
+sha256 `757882beff8eeca3299f1aabf84d3eb432e29f1266daf5d9873e170d23c919c4`; the
+ceremony record: `docs/BLS12-381-CEREMONY-PACKAGE-2026-12-07.md` in hushyourmoney).
+
+## The shape choice — RESOLVED by measurement + review status
+
+| candidate | VM rules | shape | status |
+|---|---|---|---|
+| **`chunked/bls12-381/bls-native-sound`** | **current bch-2026** | **ONE standard tx, 4 P2SH32 inputs, same 81-B redeem** | **reviewed 2026-10-26 (independent), proof-point validation + domain checks** — CHOSEN |
+| `chunked/bls12-381/sound-si-gls` | the PROPOSED bch-spec VM (100,000-B scripts, `(10000+len)×800` budget) | ONE input | reviewed but **undeployable on current consensus rules** — the future |
+| the grouped-residue form (`chunked/grouped`) | current | 3 txs / 26 inputs / 204,424 B / 160.95M op | cheaper per the Nito-handoff numbers, but NOT the one-program role-2 shape the pool hook rides |
+
+The role-2 target is `bls-native-sound`: one program P2SH32, four inputs sharing one
+redeem, the hook rides role 2 exactly as the deployed BN254 `bch-groth16-bn254-sound-native`
+does (27,624 B / 3 inputs / 20.72M op). The BLS premium, now measured under a REAL proof:
+**score 36,245 vs 27,624 BN254 (+8.6 KB), op 25.92M vs 20.72M (+25%), inputs 4 vs 3** —
+the price of the 381-bit curve on current BCH.
+
+## The port: `math.mjs` goes VK-parametric (the BN254 `BN_VK_FIXTURES` pattern)
+
+The bench pinned a TOY VK (α=3·G1, β=5·G2, γ=7·G2, δ=11·G2, IC=(2,4,6)·G1) whose
+trapdoor let it synthesize arbitrary proofs (`synthetic()`/`mint()`/`fxSpec()`). Under
+a ceremony key no trapdoor exists, so:
+
+- `BLS_VK_FIXTURES=<file>` loads a `{vk, fixtures}` file — the vk in snarkjs
+  verification-key JSON form, the fixtures in snarkjs proof form — both converted to
+  noble points at load and **every fixture re-proven by the in-file pairing check**
+  (`groth16Holds`, the import-time assert loop).
+- `synthetic()`/`mint()` **throw** under the file path — no junk proofs can be minted
+  accidentally; the liveness mints must come from the real prover (the BN254
+  `gen-sweep-proofs` pattern — the NEXT tranche).
+- The identity fixtures (A/B/C = O) are unrepresentable in this affine encoding and
+  are skipped under the file path (`IDENTITY_FIXTURES = []`).
+- **Unset = the toy VK, BYTE-IDENTICAL to before** — verified by the sha regression
+  below (the port changes no toy byte).
+- Everything downstream was already VK-parametric by construction: `VK_ENCODING`
+  (the transcript tag `SIGLS-BLS-NATIVE/1 ‖ sha256(VK_ENCODING)`) → `VKC` (the δ
+  trajectory + the R constants) → `Rconst'` — all recompute under the loaded VK and
+  are re-asserted at import against noble.
+
+`mkfixtures-bls.mjs` builds the fixtures file from the snarkjs ceremony artifacts
+(snarkjs writes uppercase `IC`; the bench reads lowercase `ic` — normalized in the
+converter). The name mapping (every bench slot ← a REAL pool proof):
+
+| bench slot | pool fixture | public inputs (merkleRoot-class n0, actionHash-class n1) |
+|---|---|---|
+| `committed` | transfer | the build smoke + the red-team honest base |
+| `proof1` | shield | the cross-proof/staple mixes |
+| `dense` | unshield | the honest-transaction control |
+| `zero` | transfer2 | |
+| `max` | deposit | |
+
+## The run (all on `apecsdev-namecheap` `/root/bls-test/`, the standing BLS work host)
+
+1. **The 5 real proofs** under `pool4_bls_final.zkey`: `snarkjs wtns calculate` →
+   `groth16 prove` → `groth16 verify` per fixture — **all 5 "OK!"** (the VPS proves
+   the 247,128-constraint circuit in ~8 s per fixture). Artifacts: `proofs-bls/`.
+2. **The toy-path regression**: `node build.mjs` (no env) → R 81 B
+   `37fb7c1c…`, program 6,465 B `e6fcc3d9…`, **byte-identical to the pre-port
+   outputs** (sha-compared) — the port is provably non-invasive.
+3. **The fixtures file**: `node mkfixtures-bls.mjs verification_key_bls.json
+   proofs-bls our-bls.fixtures.json`.
+4. **THE BUILD GATE**: `BLS_VK_FIXTURES=our-bls.fixtures.json node build.mjs` →
+   builds twice byte-identical, the REAL transfer proof accepted by every input in
+   consensus + standard, a tampered state rejected.
+5. **test-protocol.mjs**: 5/5 fixtures — n_q 87/87/89/87/90, every `true == computed`.
+6. **check.mjs** (WIT=committed,proof1,zero,max): all VALID both modes; **min margin
+   6.31% standard** (the ~6.2% class floor, matching the bench's own 6.18% sweep
+   minimum).
+7. **redteam.mjs**: **63/63 as expected** (the 57 bench red-team runs + controls;
+   owner checks 45 ok / 0 missed) — claims tampering, canonical aliases (+p aliases,
+   nibble 0x10), off-curve/negated points, B off-twist/not-in-G2, cross-proof B,
+   input stapling — every class rejected; the honest controls accepted.
+
+## The measurements under OUR VK (the real transfer proof, n_q 87)
+
+| | |
+|---|---|
+| R (the identical redeem of all 4 inputs) | 81 B, sha256 `5711780edf920a50ee9d95c32b125af1e53d178a37aa6d71702b4fb7edc0a798` |
+| program (shared, loaded by R from two carriers) | 6,465 B, sha256 `0cf7d5e4852142999c0b61bfaf322e0809a94459b8d4ab93cac2dd865ac2eb97` |
+| program P2SH32 locking | sha256 `fc3c2d3f1e27f0ddc7b4ae9d52530e66d1e3423ef071098c70464bad09428ab2` |
+| unlocking per input | 8,413 / 9,755 / 9,720 / 8,025 = 35,913 B (each ≤ 10,000; standard) |
+| transaction | 36,105 B standard (well under the 100,000-B cap); score 36,245 |
+| op-cost, standard | 5,290,286 / 7,323,908 / 7,291,393 / 6,019,920 = 25.92M |
+| margins, standard (consensus) | 21.78% / 6.54% / 6.63% / 6.71% (22.64% / 6.77% / 6.86% / 6.97%) |
+| degree bound | deg D 243, n_q ∈ [44, 116], ε ≈ 2^−247.9 |
+
+## Files here
+
+- `math.mjs` — the ported bench math module (full source; the bench working copy lives
+  in `groth16_cashscript/chunked/bls12-381/bls-native-sound/` on the VM + the VPS).
+- `mkfixtures-bls.mjs` — the snarkjs→bench fixtures converter.
+- `build.json` — the full build record under our VK (deterministic; rebuild with the
+  recipe below reproduces it byte-for-byte).
+- `redeem.hex` / `program.hex` — the on-chain artifacts.
+- `redteam-report-ourvk.json` — the 63/63 report.
+- `our-bls.fixtures.json` — the `{vk, fixtures}` file (all public data: the VK + the
+  5 real proofs + their public signals).
+
+## Reproducibility (on the VPS)
+
+```bash
+cd /root/bls-test/g16cs-bench/chunked/bls12-381/bls-native-sound
+node build.mjs                                            # toy path — must reproduce the pre-port shas
+node mkfixtures-bls.mjs /root/bls-test/verification_key_bls.json /root/bls-test/proofs-bls /root/bls-test/our-bls.fixtures.json
+BLS_VK_FIXTURES=/root/bls-test/our-bls.fixtures.json node build.mjs      # THE BUILD GATE
+BLS_VK_FIXTURES=… node test-protocol.mjs
+BLS_VK_FIXTURES=… WIT=committed,proof1,zero,max node check.mjs
+BLS_VK_FIXTURES=… node redteam.mjs redteam.json redteam-report-ourvk.json
+```
+
+## What remains (the next tranches, in pipeline order)
+
+1. **The liveness sweep under our VK** — `measure.mjs`/`sweep.mjs`'s synthetic mints
+   are dead under a ceremony key; the BN254 answer applies: mint N seeded REAL proofs
+   with snarkjs (the `gen-sweep-proofs` pattern), run them through the bench's
+   `check`/`sweep` evaluation, and measure the true worst-case margins + n_q range.
+2. **The role-2 HOOK port** — the pool hook, the walk scripts, the carrier/actionHash:
+   all SHA-256-based and curve-independent per the migration record; the program gains
+   the hook's role-2 code (the BN254 `v3-graph-pin` pattern — GRAPH/pins edits against
+   this bench's generator).
+3. **The pool-shaped gates** — the acceptance suite (the 29/29-class), the extended
+   red team, the funded-scenario sweep — under the hooked BLS program.
+4. **The chipnet dress rehearsal** → mainnet on the user's GO (the EF-disclosure
+   gate holds at the final deploy cut).

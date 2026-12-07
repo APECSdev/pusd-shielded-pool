@@ -144,13 +144,58 @@ The ~6.25% standard floor is stable across the toy sweep (6.18%), the 5-fixture 
 across random statements is wide (input 0: 1.29M..5.29M op — the GLS nibble work varies
 with the statement), all inside budget. Report: `ours-sweep-report.json`.
 
+## THE ROLE-2 HOOK PORT — THE FIRST HOOKED BLS POOL ACTION ACCEPTED (2026-12-07, the same day)
+
+The pool rules now ride the BLS verifier — the `v3-graph-pin` pattern executed against
+this bench, ported from the deployed, red-teamed BN254 v3.1 implementation
+(`wip-role2-hook/pool-hook.mjs`, byte-identical logic):
+
+- **`script.mjs` (the bench edits)**: the `COVENANT` mechanism (`setCovenant`, inert
+  unless registered — stock builds stay byte-identical) + the injection in the HEAD
+  right after the statement section — `n0`/`n1` are decoded, range-checked named items
+  there, exactly the BN254 hook's documented precondition; the BLS head's exact-FRAME
+  `arrangeAll` needs the hook's spent `k0`/`k1` copies dropped at the call site (the
+  BN254's dynamic tail cleanup absorbed them) + the **pool pin in `buildR`**
+  (`POOL_NULLDATA_HASHES`: TXINPUTCOUNT NIN+2 and the two walk-locking SHA256 pins;
+  the same-locking loop still covers the program inputs only).
+- **`pool-hook-bls.mjs`**: the hook port — `STATE_INDEX = 3` (the BLS's last program
+  input carries the state NFT), the 4w walk pins at 4/5, the 3-out carrier (201 B),
+  everything else 1:1 (the 11 checks, the D0 position discipline, the deposit tag,
+  the actionHash REVERSEBYTES dance, the payout rules).
+- **`walk-scripts.mjs`**: the parametrized port — `{state: 3, walkA: 4, walkB: 5}`
+  indexes (BN254 defaults preserved unset); the SMT walk core is curve-independent.
+- **THE SIX-INPUT SHAPE** (the BLS premium: 4 miller-chunk carriers vs the BN254's 3):
+  `[fuel0-tagged, fuel1-tagged, plain-step@2 (tokenless, burn-by-omission),
+  state-NFT@3, walkA@4, walkB@5]` → out0 = the 201-B carrier, out1 = the new state,
+  out2 = the payout (unshield only).
+- **THE POOL BLOB LAYOUT** (the measured fix): the stock blob split put the +624-B
+  hook's part-1 growth on input 2 → **10,407 B > the 10,000-B cap** (measured). The
+  pool layout (`NATIVE_PLACE`, the bench's own override — `layout.json` untouched)
+  adds a THIRD carrier and pins part 1 at 2,200 B: `[4229, 2200, remainder]` on
+  inputs 1/2/3 — every unlocking under the cap in both plain and hooked builds.
+
+**THE SMOKE (fixture `committed` = the transfer, the REAL ceremony-key proof)**: the
+six-input tx (54,385 B; unlockings 8,500/9,842/9,771/8,775/8,445/8,425 — all ≤ 10,000)
+**ACCEPTED on every input, consensus AND standard, `verifyTx` VALID both modes**.
+Margins at the fixture: input 0 21.6/22.3%, inputs 1-3 6.9/7.0/14.1% std (7.2/7.0/14.4%
+cons), the walks 36-38%. **The tamper control BITES**: a flipped state-commitment byte
+dies at input 0 (check 5, the OP_VERIFY) — the hook is live, not vacuous. The walk
+scripts verify the REAL fixture SMT data end-to-end (the overnight metadata's
+sibsA/midRoot/sibsB — 4.2M op each, ~38% margin).
+
+| artifact | value |
+|---|---|
+| plain program (pool layout) | 6,475 B, `d4f476e2…` (R 93 B `d9ca2cdb…`) |
+| **hooked program** | **7,089 B, `8df202bc…` (+624 hook bytes)** |
+| hooked R | 168 B, `bc3f0b1a…` (the pool pins; stock 81 B) |
+| program P2SH32 locking | `9964dc1a…` |
+| walk scripts | A 278 B / B 291 B (P2SH32 wraps 35 B) |
+
 ## What remains (the next tranches, in pipeline order)
 
-1. **The role-2 HOOK port** — the pool hook, the walk scripts, the carrier/actionHash:
-   all SHA-256-based and curve-independent per the migration record; the program gains
-   the hook's role-2 code (the BN254 `v3-graph-pin` pattern — GRAPH/pins edits against
-   this bench's generator).
-2. **The pool-shaped gates** — the acceptance suite (the 29/29-class), the extended
-   red team, the funded-scenario sweep — under the hooked BLS program.
-3. **The chipnet dress rehearsal** → mainnet on the user's GO (the EF-disclosure
+1. **The pool-shaped gates** — the acceptance suite (the 29/29-class: every rejection
+   class against the hooked program), the extended red team, the funded-scenario
+   sweep, the filler re-tune for the worst-case witnesses (the pool blob layout's
+   margins re-measured at the extremes).
+2. **The chipnet dress rehearsal** → mainnet on the user's GO (the EF-disclosure
    gate holds at the final deploy cut).

@@ -1,0 +1,86 @@
+{
+ "plain": {
+  "program": 6475,
+  "programSha256": "d4f476e2a8eb074b187f2091851f7f5875e64c607aaf15161af6f31d491a6a68",
+  "R": 93,
+  "RSha256": "d9ca2cdb0a0b8a906c09ea0d35ab1b7f2e0757aef1687e2daa97b603e60f14d1"
+ },
+ "hooked": {
+  "program": 7089,
+  "programSha256": "8df202bcb39b631c5e849bc8947e152452db8121b645ab00a34cf8a5d08d5941",
+  "R": 168,
+  "RSha256": "bc3f0b1aa56a660a7be5a0c4f0a1efdd2fd5173f08fe0a52633fa3aa3cd11cfe",
+  "locking": "9964dc1a2c6aafd945adabf755830e4bbad445b3f2f87a75c79465d4b75cdc4e"
+ },
+ "walk": {
+  "walkA": 278,
+  "walkB": 291,
+  "walkALock": "54dc90aee4761482a1337ffe700b8bfcc426875134daa22c6fa1a0e9973e541d",
+  "walkBLock": "d735560c19123c66558877f2bc09156505f0f4aa03f2d9da724f2efb94b34053"
+ },
+ "smoke": {
+  "fixture": "committed (transfer)",
+  "txBytes": 54385,
+  "unlocking": [
+   8500,
+   9842,
+   9771,
+   8775,
+   8445,
+   8425
+  ],
+  "nq": 87,
+  "consensus": [
+   {
+    "op": 5306726,
+    "budget": 6832800
+   },
+   {
+    "op": 7338991,
+    "budget": 7906400
+   },
+   {
+    "op": 7304154,
+    "budget": 7849600
+   },
+   {
+    "op": 6036258,
+    "budget": 7052800
+   },
+   {
+    "op": 4196524,
+    "budget": 6788800
+   },
+   {
+    "op": 4222545,
+    "budget": 6772800
+   }
+  ],
+  "standard": [
+   {
+    "op": 5367526,
+    "budget": 6832800
+   },
+   {
+    "op": 7358447,
+    "budget": 7906400
+   },
+   {
+    "op": 7323610,
+    "budget": 7849600
+   },
+   {
+    "op": 6054818,
+    "budget": 7052800
+   },
+   {
+    "op": 4327340,
+    "budget": 6788800
+   },
+   {
+    "op": 4353361,
+    "budget": 6772800
+   }
+  ]
+ }
+}

@@ -1,0 +1,102 @@
+=== BLS12-381 MIGRATION — THE FULL EVIDENCE RUN (2026-12-07, apecsdev-namecheap:/root/bls-test) ===
+
+--- STEP 1: the grain port (pure-Python) — ORACLE vs the official BLS params ---
+ORACLE bls_t3: 195 constants BYTE-EXACT | MDS EXACT
+ORACLE bls_t5: 340 constants BYTE-EXACT | MDS EXACT
+GRAIN PORT VALIDATED — official BLS parameters reproduced byte-for-byte.
+WROTE params/poseidon_t3_bn254.txt (195 constants)
+WROTE params/poseidon_t5_bn254.txt (340 constants)
+
+--- STEP 2: the S/P derivation — DUAL ORACLE ---
+REGRESSION BN254 t=3: C BYTE-EXACT | S BYTE-EXACT | P BYTE-EXACT
+REGRESSION BN254 t=5: C BYTE-EXACT | S BYTE-EXACT | P BYTE-EXACT
+ORACLE 1 PASSED: the derivation reproduces circomlib's published C/S/P byte-for-byte (t=3 AND t=5).
+FUNCTIONAL BN254 t=3: 0/200 mismatches (optimized vs official plain)
+FUNCTIONAL BN254 t=5: 0/200 mismatches (optimized vs official plain)
+FUNCTIONAL BLS12-381 t=3: 0/200 mismatches (derived optimized vs official plain)
+FUNCTIONAL BLS12-381 t=5: 0/200 mismatches (derived optimized vs official plain)
+WROTE derived_constants_bls12381.json
+DUAL ORACLE PASSED — the BLS12-381 optimized constants are derived and validated.
+
+--- STEP 3: hypotheses recon (circomlib structure vs the K-system closed forms) ---
+============================================================
+t = 3, R_F = 8, R_P = 57
+M: circomlib stored == TRANSPOSE of grain MDS
+P: MATCHES closed form
+S: row0(slot0)==M00 True | columns True | rows(neg powers) True
+C slot0 == c_0: True
+C first-half slots == M^-1 c_r: True
+C second-half slots == M^-1 c_r: True
+============================================================
+t = 5, R_F = 8, R_P = 60
+M: circomlib stored == TRANSPOSE of grain MDS
+P: MATCHES closed form
+S: row0(slot0)==M00 True | columns True | rows(neg powers) True
+C slot0 == c_0: True
+C first-half slots == M^-1 c_r: True
+C second-half slots == M^-1 c_r: True
+
+--- STEP 4: the constants + circuit files generation ---
+  zh[16] = 20083028690985261695946781120919487036917497208716091392551723264234622545894
+  zh[17] = 35030716823667097169446126819754796261579457922175883892647688351857842047033
+  zh[18] = 15666081779322237597187101429989603118931796160467442883726411875842804872172
+  zh[19] = 44177428391993943101835370550606990935842243689902105884303373661359816029012
+  zh[20] = 4114431861717178184197895769374077586304410975344107986503971619477680900247
+WROTE circuits/note_bls12381.circom (include swap)
+WROTE circuits/noteappend_bls12381.circom (include swap + zh ladder)
+WROTE circuits/pool4_bls12381.circom (include swaps + FieldToBE255 fix)
+WROTE circuits/note_bls12381.circom (header comments curve-accurate)
+
+--- STEP 5: the compile + THE MEASUREMENT ---
+[32mtemplate instances[0m: 261
+non-linear constraints: 194649
+linear constraints: 52479
+public inputs: 2
+private inputs: 174
+public outputs: 0
+wires: 245609
+labels: 1159320
+[32mWritten successfully:[0m build_bls/pool4_bls12381.r1cs
+[32mWritten successfully:[0m build_bls/pool4_bls12381_js/pool4_bls12381.wasm
+[32mEverything went okay[0m
+[32;22m[INFO]  [39;1msnarkJS[0m: Curve: bls12-381
+[32;22m[INFO]  [39;1msnarkJS[0m: # of Wires: 245609
+[32;22m[INFO]  [39;1msnarkJS[0m: # of Constraints: 247128
+[32;22m[INFO]  [39;1msnarkJS[0m: # of Private Inputs: 174
+[32;22m[INFO]  [39;1msnarkJS[0m: # of Public Inputs: 2
+
+--- STEP 6: the Task-4 oracles (circuit / cross-language / zh) ---
+CIRCUIT ORACLE bls t=3: 10/10 witness accepts (python hash == in-circuit poseidon)
+CIRCUIT ORACLE bls t=5: 10/10 witness accepts (python hash == in-circuit poseidon)
+CIRCUIT ORACLE bn t=3: 10/10 witness accepts (python hash == in-circuit poseidon)
+CIRCUIT ORACLE bn t=5: 10/10 witness accepts (python hash == in-circuit poseidon)
+NEGATIVE CONTROL bls t=3 (out+1): witness REJECTED (expected: rejected)
+NEGATIVE CONTROL bn t=3 (out+1): witness REJECTED (expected: rejected)
+CROSS-LANGUAGE JS vs PYTHON: 0/100 mismatches
+ZH LADDER: JS == Python for all 21 entries: True
+TASK 4 ORACLES ALL PASSED.
+
+--- STEP 7: the fixture regeneration + witness oracle ---
+transfer fixture regenerated. n0: 415148179934771567… n1: 774438253003184417… deposit: false · SMT 4/4 walks ok
+shield fixture regenerated. n0: 242285855421639351… n1: 643433673891777122… deposit: false · SMT 4/4 walks ok
+unshield fixture regenerated. n0: 490182307146277731… n1: 679977294852751171… deposit: false · SMT 4/4 walks ok
+transfer2 fixture regenerated. n0: 171404868910641259… n1: 310345477351422421… deposit: false · SMT 4/4 walks ok
+deposit fixture regenerated. n0: 411443186171717818… n1: 757818909404865001… deposit: true · SMT 4/4 walks ok
+wrote fixtures-bls12381/ with 5 fixture inputs + metadata
+next: snarkjs wtns calculate against build_bls/pool4_bls12381_js/pool4_bls12381.wasm (the witness oracle)
+input-deposit: WITNESS OK
+input-shield: WITNESS OK
+input-transfer2: WITNESS OK
+input-transfer: WITNESS OK
+input-unshield: WITNESS OK
+witness oracle: 5/5
+
+--- STEP 8: the artifact hashes ---
+3d8bad9a432b548b6104a4d09cbff4e1295f84aba8b0ccea1f18f872e3fa2c81  build_bls/pool4_bls12381.r1cs
+369ae1989830d032a63c960fac054aacb1449a1082a675373faeff3c564462b4  build_bls/pool4_bls12381_js/pool4_bls12381.wasm
+c19b23644819d876211bf847c385c0e6e61f70f5425d566f2f8b1248fb77fa73  circuits/pool4_bls12381.circom
+ab020b30c8d919f9ec23fbe2fa007c8b5cd594bdfdc5538bd5e68d2d22730271  circuits/poseidon_bls12381.circom
+5efee3620e8f8269dce2d40f042419288862f89e7da33cdb71e724c7eca32f25  circuits/poseidon_bls12381_constants.circom
+d4ff3a0741b58a765da40aa413e5caac6fe991c470c6024483d43d59cc80a04b  circuits/note_bls12381.circom
+f9371cf1c51424dad4797d66e43f5c2708f86ef10775cf3f452ee58b1b3f7011  circuits/noteappend_bls12381.circom
+b70fcfbbbad64832a46c1f5c38c0fff4d65b4c4a58d9a5fd2cee806458837f62  pot18_bls_0000.ptau

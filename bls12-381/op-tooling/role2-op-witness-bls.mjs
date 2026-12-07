@@ -35,8 +35,8 @@ const OUTS = argOf('--outs', '');
 const SEED = argOf('--seed', '');
 const STATE = argOf('--state', '/root/bls-test/bls-pool-state.json');
 const OUT = argOf('--out', '/root/bls-test/bls-op.json');
-const WASM = argOf('--wasm', 'build_bls/pool4_bls12381_js/pool4_bls12381.wasm');
-const ZKEY = argOf('--zkey', 'pool4_bls_final.zkey');
+const WASM = argOf('--wasm', '/root/bls-test/build_bls/pool4_bls12381_js/pool4_bls12381.wasm');
+const ZKEY = argOf('--zkey', '/root/bls-test/pool4_bls_final.zkey');
 const NO_PROVE = process.argv.includes('--no-prove');
 
 const be32 = (bi) => { const b = Buffer.alloc(32, 0); let x = BigInt(bi); for (let i = 31; i >= 0 && x > 0n; i--) { b[i] = Number(x & 0xffn); x >>= 8n; } return b; };

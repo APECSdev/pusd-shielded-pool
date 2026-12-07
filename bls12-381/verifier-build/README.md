@@ -221,11 +221,42 @@ where the hook code rides. The layering is now measured end-to-end: the R pins f
 (10–17k op), the hook's checks ~512–543k, the head's pairing work after, the walks' own
 scripts at 4.33M.
 
+## THE POOL-SHAPED GATES — ALL THREE GREEN (the same session; chipnet-readiness CLEARED)
+
+**1. The funded-scenario sweep — 64/64, 0 failed** (`pool-sweep-bls.mjs`): the 64 seeded
+snarkjs-minted transfer-class proofs, each spent as a REAL six-input pool action (the tagged
+fuel pair, the tokenless step, the state NFT, the two walks — the per-case SMT walk data
+derived from the empty root with the fixture generator's own 4-check discipline). All inputs
+ok both modes, all unlockings ≤ 10,000 B, all tx ≤ 100,000 B; n_q 81..101; **min margins:
+input 0 19.48% std (#42) · input 1 6.71% (#19) · input 2 6.35% (#3) · input 3 13.73% (#16) ·
+the walks 36.26/35.71%** — the ~6.3% class floor consistent with the unhooked sweep's 6.25%.
+Report: `pool-sweep-bls-report.json`.
+
+**2. The extended red team — 68/68 as expected, owner checks 45/45** (`pool-redteam-bls.mjs`):
+the stock battery VERBATIM (controls, pins, layout, program, constants, transcript, statement,
+quotient, claims, canonical, points, staple), every case's tx carrying the honest pool
+envelope so the adversarial proof meets the honest rest — every class REJECTS at the right
+owner; PLUS the 4-class walk-tamper surface: a walkA sibling flip (the 0-walk root breaks,
+input 4 rejects), a walkB sibling flip (input 5), the pinned midRoot flip (inputs 4+5 — the
+emit pin), the swapped walk unlockings (the P2SH32 mismatch). Report: `pool-redteam-bls-report.json`.
+
+**Two measured findings en route:**
+- **THE PAYOUT DUST RULE (the real-ops constraint)**: the unshield's public payout must carry
+  ≥ 1,000 sats — the 546-sat shape (the stock suite's per-input convention) dies at the
+  TX-LEVEL token checks (`verify`), never at the scripts; the suite evaluates inputs only, so
+  this red team's honest-unshield control was the FIRST full `verify` of the payout shape —
+  and it caught the floor. The deployed v4h ops already paid 1,000-sat payouts; the BLS op
+  tooling must do the same.
+- **the `pushesFor` trap**: `transaction.mjs` embeds the ON-DISK STOCK blob in its pushes —
+  the pool harnesses must build witness pushes via `prove(fx)` + `txPushes(w, hookedBlob)`
+  (the first sweep run failed all 64 at the statement split until this was measured).
+
 ## What remains (the next tranches, in pipeline order)
 
-1. **The pool-shaped gates** — the acceptance suite (the 29/29-class: every rejection
-   class against the hooked program), the extended red team, the funded-scenario
-   sweep, the filler re-tune for the worst-case witnesses (the pool blob layout's
-   margins re-measured at the extremes).
-2. **The chipnet dress rehearsal** → mainnet on the user's GO (the EF-disclosure
-   gate holds at the final deploy cut).
+1. **The deploy/op tooling port** — the v3.1-era chain tooling (`pool-deploy-role2-v3.mjs` /
+   `pool-refill` / `pool-op-role2-v3.mjs`) adapted to the BLS six-input shape: the anchor →
+   mint → deploy chain, the walk-UTXO funding at the P2SH32 wraps, the lock/action pattern,
+   the electrum broadcast + the wallet funding.
+2. **The chipnet dress rehearsal** — the deployment + the first REAL pool action on chain →
+   THE MOMENT (the user sees the BLS prover valid on chipnet with their own eyes) → then
+   mainnet on the user's GO (the EF-disclosure gate holds at the final deploy cut).

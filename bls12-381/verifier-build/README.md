@@ -191,6 +191,36 @@ sibsA/midRoot/sibsB — 4.2M op each, ~38% margin).
 | program P2SH32 locking | `9964dc1a…` |
 | walk scripts | A 278 B / B 291 B (P2SH32 wraps 35 B) |
 
+## THE ACCEPTANCE SUITE — 29/29 GREEN (the same session; the v3.1-class bar cleared)
+
+`pool-test-bls.mjs` — the port of the deployed v3.1 suite (`pool-test-v3.mjs`): **29/29 match
+expectation** under the ceremony VK, every class dying at the RIGHT layer:
+
+- **4 controls ACCEPT at input 0** (the transfer pv=0 / shield pv=250 / unshield pv=400 with
+  the payout branch / DEPOSIT pv=125 onboarding): 5.35–5.40M op — the head + the hook + the
+  full GT-GLS pairing work all pass on real ceremony-key proofs.
+- **2 walk-script honest evals ACCEPT** (inputs 4/5's own scripts: 4.33M/4.35M op).
+- **21 rejection classes REJECT**: the carrier tampers ×5 (newRoot/pv/sign/nf0/cm2 — the
+  hook's SHA256-over-carrier vs n1, ~536k op), the state/out1 classes ×5 (wrong category /
+  wrong stored root / out1 category / forged commitment / wrong amount, 512–543k), the payout
+  rules ×2, the deposit-tag classes ×5 (tokenless fuel, wrong tags, THE THEFT replay,
+  asymmetric tags), the v3 nullifier-set classes ×3 (the REPLAY + the nullSetRoot half at
+  walkA 4.33M; the finalNullRoot half at walkB 4.35M — role 2 accepts by design, the
+  two-script pin), the GRAPH shape pin (a 5-input tx dies at 10.6k op) + the 4w hash pins ×2
+  (16.0k/16.8k).
+
+**THE STRUCTURAL FACT the suite's first run measured (12/29 → the diagnostic)**: the BLS
+hook's injection sits in the **HEAD** (role 0 = input 0, right after the statement decode),
+NOT role 2 — the honest-but-hookless evaluations at input 3 ACCEPTED every mutation at the
+honest op count, while the smoke's tamper control had already died at input 0. The BN254
+v3.1 rode the hook in role 2's body; the BLS port enforces the SAME global-introspection
+checks at input 0's evaluation — cryptographically equivalent (every input must validate for
+the tx; the checks read the whole tx), a different enforcement point. `STATE_INDEX = 3`
+in `pool-hook-bls.mjs` names where the state NFT RIDES (the introspection target), not
+where the hook code rides. The layering is now measured end-to-end: the R pins fire first
+(10–17k op), the hook's checks ~512–543k, the head's pairing work after, the walks' own
+scripts at 4.33M.
+
 ## What remains (the next tranches, in pipeline order)
 
 1. **The pool-shaped gates** — the acceptance suite (the 29/29-class: every rejection

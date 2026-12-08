@@ -48,7 +48,7 @@ function merklePath(leaves, index) {
     return { pathElements: pe, pathBits: pb, root: cur.get(0) ?? zeros[TREE_DEPTH] };
 }
 
-const assetCategory = 0x2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544n;
+const assetCategory = BigInt(process.env.POOL_CATEGORY_DISPLAY ?? '0x2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544'); /* env-overridable: the deployed category for the deployed-build gates (the F1 lesson) */
 const catHi = assetCategory >> 128n, catLo = assetCategory & ((1n << 128n) - 1n);
 
 // per-case tagged seeded randomness (deterministic: seed + case + tag -> sha256)

@@ -26,7 +26,7 @@ const {buildWalkScripts, walkAWitness, walkBWitness} = await import('./walk-scri
 const {pushData} = await import('./asm.mjs');
 
 const sha = (b) => createHash('sha256').update(Buffer.from(b)).digest();
-const CATEGORY_DISPLAY = '2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544';
+const CATEGORY_DISPLAY = process.env.POOL_CATEGORY_DISPLAY ?? '2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544'; /* env-overridable: set POOL_CATEGORY_DISPLAY to the DEPLOYED category (the F1 lesson) */
 const CATEGORY_ONCHAIN = Buffer.from(CATEGORY_DISPLAY, 'hex').reverse().toString('hex');
 
 /* the walk scripts + their P2SH32 wraps (v3.1: the 4w pins hash the WRAPPED lockings) */
@@ -96,7 +96,7 @@ for (const c of cases) {
     const cm0 = BigInt(I.cm[0]), cm1 = BigInt(I.cm[1]), cm2 = BigInt(I.cm[2]);
     const newRoot = BigInt(I.newMerkleRoot), pv = BigInt(I.publicValueAbs), sign = BigInt(I.publicValueSign);
     const n0 = BigInt(c.fx.inputs[0]), n1 = BigInt(c.fx.inputs[1]);
-    assert.equal(actionHashSHA256(nf0, nf1, cm0, cm1, cm2, pv, sign, 0x2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544n, newRoot).toString(), n1.toString(), c.label + ': actionHash mismatch — input/proof inconsistent');
+    assert.equal(actionHashSHA256(nf0, nf1, cm0, cm1, cm2, pv, sign, BigInt('0x' + CATEGORY_DISPLAY.replace(/^0x/, '')), newRoot).toString()  /* category from the env const — the F1 lesson: no second hardcoded category anywhere */, n1.toString(), c.label + ': actionHash mismatch — input/proof inconsistent');
 
     /* the nullSet walk data from the EMPTY root (the fresh-pool model) + the 4-check discipline */
     const kA = le32b(nf0), kB = le32b(nf1);

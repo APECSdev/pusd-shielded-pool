@@ -37,7 +37,7 @@ const {pushData} = await import('./asm.mjs');
 const {FIXTURES} = await import('./math.mjs');
 
 const sha = (b) => createHash('sha256').update(Buffer.from(b)).digest();
-const CATEGORY_DISPLAY = '2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544';
+const CATEGORY_DISPLAY = process.env.POOL_CATEGORY_DISPLAY ?? '2469acc5afa4b10cb5b5c04afb89c3a3ffd61c5da9c01e26d00951cae2a02544'; /* env-overridable: set POOL_CATEGORY_DISPLAY to the DEPLOYED category (the F1 lesson) */
 const CATEGORY_ONCHAIN = Buffer.from(CATEGORY_DISPLAY, 'hex').reverse().toString('hex');
 const METADATA = process.env.METADATA ?? '/root/bls-test/fixtures-bls12381/metadata.json';
 const FIXTURE_KEY = {transfer: 'committed', shield: 'proof1', unshield: 'dense', transfer2: 'zero', deposit: 'max'};

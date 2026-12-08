@@ -1,4 +1,9 @@
-// walk-scripts.mjs — the v3 hook-level nullifier-set WALK SCRIPTS (BCH-2026, raw lockings).
+// walk-scripts.mjs — the v3 hook-level nullifier-set WALK SCRIPTS (BCH-2026).
+//
+// HEADER NOTE (the F4 review fix, 2026-12-08): the DEPLOYED shape is P2SH32-WRAPPED
+// walk inputs at tx indices 4/5 (the parameterized {idx: {state: 3, walkA: 4, walkB: 5}}
+// below); the spike-era RAW-locking layout described in the older body text is history.
+// The SMT core is curve-independent (SHA256) — only the category binding is pool-specific.
 //
 // The nullifier set is a SHA256 sparse Merkle tree of depth 254 keyed by the
 // carrier's proof-bound nullifier slices (spike decision: docs/NULLIFIER-SET-

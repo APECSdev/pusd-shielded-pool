@@ -39,6 +39,10 @@ const { poseidonBls, zeroLadder } = await import('../../../../sweep-ws/poseidon-
 
 const DRY = process.argv.includes('--dry');
 const argOf = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : d; };
+const NETWORK = argOf('--network', 'chipnet');
+if (NETWORK !== 'mainnet' && NETWORK !== 'chipnet') throw new Error('--network must be mainnet|chipnet');
+const ELECTRUM_HOST = argOf('--electrum', NETWORK === 'mainnet' ? 'bch.soul-dev.com' : 'chipnet.bch.ninja');
+const PREFIX = NETWORK === 'mainnet' ? 'bitcoincash:' : 'bchtest:';
 const SECRETS = argOf('--secrets', '/root/bls-test/bls-wallet.json');
 const STATE_OUT = argOf('--state-out', '/root/bls-test/bls-pool-state.json');
 const GUARD_K = Number(argOf('--k', '64'));
@@ -47,7 +51,7 @@ const SUPPLY = 100_000_000n;
 
 /* ---- electrum (raw TLS JSON-RPC; chipnet.bch.ninja:50002 — live-verified from the VPS) ---- */
 const rpc = (method, params) => new Promise((res, rej) => {
-    const sock = tls.connect(50002, 'chipnet.bch.ninja', { timeout: 12000 });
+    const sock = tls.connect(50002, ELECTRUM_HOST, { timeout: 12000 });
     let buf = '';
     sock.on('secureConnect', () => sock.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) + '\n'));
     sock.on('data', (d) => { buf += d.toString(); const line = buf.split('\n')[0];
@@ -59,8 +63,8 @@ const rpc = (method, params) => new Promise((res, rej) => {
 /* ---- wallet + signing ---- */
 const secrets = JSON.parse(readFileSync(SECRETS, 'utf8'));
 const privateKey = hexToBin(String(secrets.privateKeyHex).replace(/^0x/, ''));
-const address = secrets.addresses?.chipnet ?? secrets.address;
-if (!address.startsWith('bchtest:')) throw new Error('expected a chipnet address, got ' + address);
+const address = secrets.addresses?.[NETWORK] ?? secrets.address;
+if (!address.startsWith(PREFIX)) throw new Error(`expected a ${NETWORK} address, got ` + address);
 const sha256a = await instantiateSha256();
 const secp = await instantiateSecp256k1();
 const publicKey = secrets.publicKeyHex ? hexToBin(secrets.publicKeyHex) : secp.derivePublicKeyCompressed(privateKey);
@@ -195,7 +199,7 @@ for (const [label, hex] of [['anchor', anchorHex], ['mint', mintHex], ['deploy',
 const GUARD_STATE = { adoptTxid: deployTxid, txid: deployTxid, vout: 1, sats: 1000, locking: binToHex(guardLockingBytes), redeemLength: guardRedeemBytes.length, K: GUARD_K, bornGuarded: true, policy: 'only possible spend: recreate the minting NFT at the guard + mint K NFT-only empty-commitment blanks to the operator; burn and FT-mint are consensus-impossible (minting-guard.mjs 14/14)' };
 const state = {
     id: 'chipnet-role2-pool4-bls12381',
-    network: 'chipnet',
+    network: NETWORK,
     deployed: new Date().toISOString(),
     program: {
         codeSha256: createHash('sha256').update(prog.blob).digest('hex'),

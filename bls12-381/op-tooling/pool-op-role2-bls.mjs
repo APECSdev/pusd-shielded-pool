@@ -33,13 +33,17 @@ const { buildWalkScripts, walkAWitness, walkBWitness } = await import('./walk-sc
 const { pushData } = await import('./asm.mjs');
 
 const argOf = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : d; };
+const NETWORK = argOf('--network', 'chipnet');
+if (NETWORK !== 'mainnet' && NETWORK !== 'chipnet') throw new Error('--network must be mainnet|chipnet');
+const ELECTRUM_HOST = argOf('--electrum', NETWORK === 'mainnet' ? 'bch.soul-dev.com' : 'chipnet.bch.ninja');
+const PREFIX = NETWORK === 'mainnet' ? 'bitcoincash:' : 'bchtest:';
 const STATE = argOf('--state', '/root/bls-test/bls-pool-state.json');
 const OP = argOf('--op', '/root/bls-test/bls-op.json');
 const NO_BROADCAST = process.argv.includes('--no-broadcast');
 const STATE_FLOAT = 10_000n;
 
 const rpc = (method, params) => new Promise((res, rej) => {
-    const sock = tls.connect(50002, 'chipnet.bch.ninja', { timeout: 15000 });
+    const sock = tls.connect(50002, ELECTRUM_HOST, { timeout: 15000 });
     let buf = '';
     sock.on('secureConnect', () => sock.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) + '\n'));
     sock.on('data', (d) => { buf += d.toString(); const line = buf.split('\n')[0];

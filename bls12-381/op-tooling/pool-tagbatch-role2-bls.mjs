@@ -26,13 +26,17 @@ import { p2sh32, VMS, budgetOf } from './vm.mjs';
 import { guardRedeem } from './minting-guard.mjs';
 
 const argOf = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : d; };
+const NETWORK = argOf('--network', 'chipnet');
+if (NETWORK !== 'mainnet' && NETWORK !== 'chipnet') throw new Error('--network must be mainnet|chipnet');
+const ELECTRUM_HOST = argOf('--electrum', NETWORK === 'mainnet' ? 'bch.soul-dev.com' : 'chipnet.bch.ninja');
+const PREFIX = NETWORK === 'mainnet' ? 'bitcoincash:' : 'bchtest:';
 const STATE = argOf('--state', '/root/bls-test/bls-pool-state.json');
 const SECRETS = argOf('--secrets', '/root/bls-test/bls-wallet.json');
 const NO_BROADCAST = process.argv.includes('--no-broadcast');
 
 /* electrum raw TLS JSON-RPC; chipnet.bch.ninja:50002 — Fulcrum 2.1.3, live-verified */
 const rpc = (method, params) => new Promise((res, rej) => {
-    const sock = tls.connect(50002, 'chipnet.bch.ninja', { timeout: 15000 });
+    const sock = tls.connect(50002, ELECTRUM_HOST, { timeout: 15000 });
     let buf = '';
     sock.on('secureConnect', () => sock.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) + '\n'));
     sock.on('data', (d) => { buf += d.toString(); const line = buf.split('\n')[0];
@@ -44,7 +48,7 @@ const rpc = (method, params) => new Promise((res, rej) => {
 const state = JSON.parse(readFileSync(STATE, 'utf8'));
 const secrets = JSON.parse(readFileSync(SECRETS, 'utf8'));
 const privateKey = hexToBin(String(secrets.privateKeyHex).replace(/^0x/, ''));
-const address = secrets.addresses?.chipnet ?? secrets.address;
+const address = secrets.addresses?.[NETWORK] ?? secrets.address;
 const sha256a = await instantiateSha256();
 const secp = await instantiateSecp256k1();
 const publicKey = secrets.publicKeyHex ? hexToBin(secrets.publicKeyHex) : secp.derivePublicKeyCompressed(privateKey);

@@ -2,11 +2,30 @@
 
 # Paryon (PUSD) Shielded Pool
 
-Zero-knowledge privacy pool (zkSNARKs) for the **Paryon (PUSD)** stablecoin on BCH **Chipnet** — the core of
+Zero-knowledge privacy pool (zkSNARKs) for the **Paryon (PUSD)** stablecoin on BCH — the core of
 [nito.cash](https://github.com/APECSdev/nito.cash) **Private Payments**
 (BCH Blaze 2026 submission).
 
-**Status: live on chipnet.** The full pool lifecycle — deploy, SHIELD,
+> ## ⚡ CURRENT GENERATION: BLS12-381 (2026-12-08)
+>
+> After the **Ethereum Foundation's 2026-12-06 security warning** declared BN254 insecure
+> against classical (non-quantum) attackers, the pool was **fully migrated to BLS12-381 within
+> one week**: a new constraint-neutral circuit port (247,128 constraints), our own three-slot
+> powers-of-tau + three-slot phase-2 zkey ceremony (Nito first, Hush second, the owner
+> personally third — all entropies destroyed), the role-2 verifier rebuilt (7,089-B program,
+> the six-input shape, the on-chain nullifier-SMT walks), all gates re-run against the
+> deployed bytes (29/29 · 64/64 · 68/68), and the complete deposit → transfer → unshield
+> matrix **CONFIRMED on chipnet AND mainnet**.
+>
+> **The BLS12-381 workspace: [`bls12-381/`](bls12-381/)** — the params, the fixtures, the
+> verifier-build, the op-tooling, the recovery tools. The ceremony record:
+> `hushyourmoney/docs/BLS12-381-CEREMONY-PACKAGE-2026-12-07.md`. The client handoff:
+> `hushyourmoney/docs/BLS12-381-CHIPNET-HANDOFF-2026-12-08-NITO.md`.
+>
+> **Every BN254 pool below is historical** — superseded per the EF warning; none should
+> receive value. The old BN254 demo records are kept as the build history.
+
+**Status (the historical BN254 record): live on chipnet.** The full pool lifecycle — deploy, SHIELD,
 shielded→shielded TRANSFER, and UNSHIELD — is confirmed on-chain
 (blocks [328733](https://explorer.selene.cash/tx/d3a442f3d3145cba3d1d6fd626164e077fa92b02720b882e3e98b40e70f4188c?network=chipnet) / [328740](https://explorer.selene.cash/tx/3a8b9287ea97c050b0110522afa84daf0de90984ef3266db4062768d19adf8a5?network=chipnet) / [328744](https://explorer.selene.cash/tx/c8d4c6e67859602a700b36ed33c6d90f0bf0ecb43c2e58b87041f845d4cc214a?network=chipnet)).
 

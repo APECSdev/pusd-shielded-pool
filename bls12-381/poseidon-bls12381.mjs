@@ -1,7 +1,8 @@
 // poseidon-bls12381.mjs — the JS-side BLS12-381 Poseidon (Task 4).
 //
 // Port of the circomlib optimized Poseidon wiring to the OFFICIAL BLS12-381
-// grain parameters (t=3: R_F=8/R_P=57; t=5: R_F=8/R_P=60), consumed through
+// grain parameters (t=3: R_F=8/R_P=57; t=5: R_F=8/R_P=60; t=7: R_F=8/R_P=63
+// — the multi-asset note arity, Poseidon(6)), consumed through
 // the circomlib-layout constants derived + validated by sp/derive_sp.py
 // (byte-regression vs circomlib's published BN254 arrays + functional
 // equality vs the official plain permutation — 0 mismatches).
@@ -24,7 +25,7 @@ const _raw = JSON.parse(readFileSync(
 
 const R_F = 8;
 const TABLES = {};
-for (const t of ["3", "5"]) {
+for (const t of ["3", "5", "7"]) {
     TABLES[t] = {
         C: _raw[t].C.map(x => BigInt(x)),
         S: _raw[t].S.map(x => BigInt(x)),
@@ -53,7 +54,7 @@ function mix(M, v, t) {
 export function poseidonBls(inputs) {
     const t = inputs.length + 1;
     const d = TABLES[String(t)];
-    if (!d) throw new Error("unsupported t=" + t + " (only 3 and 5 are tabulated)");
+    if (!d) throw new Error("unsupported t=" + t + " (only 3, 5 and 7 are tabulated)");
     const { C, S, M, P, R_P } = d;
     const w = 2 * t - 1;
 

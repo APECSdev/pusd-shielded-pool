@@ -2,7 +2,8 @@
 # oracle_bls_poseidon.py — the Task-4 oracle suite.
 #
 # 1. CROSS-LANGUAGE: the JS port (poseidon-bls12381.mjs) must reproduce the
-#    Python implementation on random inputs (BLS, t=3 and t=5).
+#    Python implementation on random inputs (BLS, t=3, t=5 and t=7 — t=7 is
+#    the multi-asset note arity, Poseidon(6)).
 # 2. CIRCUIT ORACLE: the compiled circom witness accepts (in, out) pairs ONLY
 #    when out equals the in-circuit Poseidon — validating the Python
 #    transcription against the circomlib template itself, on BOTH curves
@@ -102,7 +103,7 @@ def main():
 
     # build the python perms
     perm = {}
-    for t, RP in ((3, 57), (5, 60)):
+    for t, RP in ((3, 57), (5, 60), (7, 63)):
         d = bls[str(t)]
         perm[("bls", t)] = mk_optimized([int(x) for x in d["C"]], [int(x) for x in d["S"]],
                                         [[int(x) for x in r] for r in d["M_stored"]],
@@ -111,10 +112,10 @@ def main():
                                        [int(x) for x in cl["S"][str(t)]],
                                        cl["M"][str(t)], cl["P"][str(t)], RP, BN_P)
 
-    # ---- 1. the circuit oracles (both curves, t=3 and t=5) -----------------
+    # ---- 1. the circuit oracles (both curves, t=3, t=5, t=7) ---------------
     os.makedirs("/tmp/poracle", exist_ok=True)
     for curve, p in (("bls", BLS_P), ("bn", BN_P)):
-        for t in (3, 5):
+        for t in (3, 5, 7):
             nin = t - 1
             ok = 0
             for trial in range(10):
@@ -134,7 +135,8 @@ def main():
                 log("ORACLE FAILED")
                 sys.exit(1)
 
-    # negative control: a wrong hash must FAIL the witness
+    # negative control: a wrong hash must FAIL the witness (t=3 AND the t=7
+    # target arity, both curves)
     for curve, p in (("bls", BLS_P), ("bn", BN_P)):
         t = 3
         inputs = [secrets.randbelow(p) for _ in range(2)]
@@ -148,10 +150,23 @@ def main():
             % (curve, "REJECTED" if not bad_ok else "ACCEPTED — BAD"))
         if bad_ok:
             sys.exit(1)
+    for curve, p in (("bls", BLS_P), ("bn", BN_P)):
+        t = 7
+        inputs = [secrets.randbelow(p) for _ in range(6)]
+        h = (perm[(curve, t)](inputs) + 1) % p
+        obj = {"in": [str(x) for x in inputs], "out": str(h)}
+        with open("/tmp/poracle/in.json", "w") as f:
+            json.dump(obj, f)
+        bad_ok = wtns_ok("build_oracle/%s_t7/p2c_t7_js/p2c_t7.wasm" % curve,
+                         "/tmp/poracle/in.json")
+        log("NEGATIVE CONTROL %s t=7 (out+1): witness %s (expected: rejected)"
+            % (curve, "REJECTED" if not bad_ok else "ACCEPTED — BAD"))
+        if bad_ok:
+            sys.exit(1)
 
-    # ---- 2. cross-language: JS vs Python (BLS, t=3 and t=5) ----------------
+    # ---- 2. cross-language: JS vs Python (BLS, t=3, t=5, t=7) ---------------
     vectors = []
-    for t in (3, 5):
+    for t in (3, 5, 7):
         for _ in range(50):
             inputs = [secrets.randbelow(BLS_P) for _ in range(t - 1)]
             vectors.append({"t": t,
@@ -159,14 +174,14 @@ def main():
                             "pyOut": str(perm[("bls", t)](inputs))})
     with open("/tmp/poracle/vectors.json", "w") as f:
         json.dump(vectors, f)
-    r = run("node sp/js_oracle.mjs /tmp/poracle/vectors.json")
+    r = run("node bls12-381/js_oracle.mjs /tmp/poracle/vectors.json")
     log(r.stdout.strip())
-    if "0/100" not in r.stdout:
+    if "0/150" not in r.stdout:
         log("JS ORACLE FAILED")
         sys.exit(1)
 
     # ---- 3. zh ladder: JS zeroLadder == python ladder -----------------------
-    r = run("node sp/js_oracle.mjs --zh")
+    r = run("node bls12-381/js_oracle.mjs --zh")
     with open(os.path.join(HERE, "zh_bls12381.json")) as f:
         py_zh = json.load(f)
     js_zh = json.loads(r.stdout.strip().splitlines()[-1])

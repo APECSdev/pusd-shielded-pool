@@ -22,6 +22,48 @@ order — the local VM is OUT for this work). The continuous evidence run:
 | the JS client hash (`poseidon-bls12381.mjs`) | circuit oracle 10/10 witness accepts on BOTH curves; negative controls rejected; JS vs Python 0/100 mismatches; the zh ladder JS ≡ Python (21/21) |
 | the fixtures (`fixtures-bls12381/`) | all 5 regenerated under BLS Poseidon (transfer/shield/unshield/transfer2/deposit); **witness oracle 5/5** against the compiled wasm |
 
+## The t=7 extension (2026-12-10) — the multi-asset note arity
+
+The multi-asset pool generation (owner order 2026-12-09: PUSD + any fungible
+CashToken + BCH, fees carved from in-pool BCH) needs the six-field note
+`Poseidon(6)(catHi, catLo, value, ownerPub, rho, r)` — circomlib's `Poseidon(n)`
+convention is t = n+1, so the note arity is **t=7**. Everything below is the same
+oracle discipline, extended to the new arity:
+
+- **R_P=63 from the OFFICIAL calculator** (`calc_round_numbers.py`, committed here
+  as fetched from `extgit.isec.tugraz.at/krypto/hadeshash` code/): n=255, t=7, alpha=5,
+  M=128, security_margin=True → raw R_P=57 → rounded up to the closest multiple of t
+  = **63 = 7×9**. The rule was validated by reproducing the two DOCUMENTED
+  invocations exactly (t=3: raw 56 → 57 ✓; t=5: raw 56 → 60 ✓), and 63 coincides
+  with circomlib's own hardcoded `N_ROUNDS_P[t-2]` for t=7 — so the verbatim-template
+  discipline (circomlib's poseidon.circom, constants include swapped ONLY) holds.
+- **The official t=7 reference run**: `generate_parameters_grain.sage 1 0 255 7 8 63
+  <BLS prime>` — sagemath docker. LANDMINE: the VPS QEMU vCPU (2.5+) lacks SSE4.2/POPCNT
+  so the official sage tool CANNOT run there (numpy X86_V2 baseline check); the t=7
+  official run executed on the `apecsdev` VM, the same image that produced the
+  committed t=3/t=5 references. Output: `params/poseidon_t7_bls12381.txt`
+  (497 constants + the 7×7 MDS; sha256 `cde1ee88…f3a290`).
+- **`grain_port.py` extended** (the `bls_t7` case): reproduces the official t=7 file
+  **byte-exact** (497 constants + MDS) — the third official oracle point.
+- **`derive_sp.py` extended to t=7** — and the byte-regression got STRONGER:
+  circomlib publishes constants for EVERY arity t=3..17, so the BN254 t=7 grain
+  constants (`params/poseidon_t7_bn254.txt`, the official sage run — port output
+  value-identical) derive to circomlib's published t=7 arrays **byte-exact**
+  (C/S/P) — the derivation is now proven AT the target arity, not only at t=3/5.
+  Functional equality on the BLS field: 0/200 mismatches at t=7.
+- **The emitters**: `make_bls_circuits.py` emits the t=7 C/M/P/S branches
+  (`circuits/poseidon_bls12381_constants.circom`, new sha256
+  `ce73df8c…085e025fa` — the only regenerated output that changed; all other
+  outputs byte-identical to the committed versions, the regeneration self-check);
+  `poseidon-bls12381.mjs` tables t=7 (the JS client hash now covers Poseidon(6)).
+- **The oracle suite extended** (`build_oracles.sh` now compiles SIX check circuits
+  — t=3/5/7 × both curves; `oracle_bls_poseidon.py` runs all of them):
+  circuit oracle **t=7 10/10 on BOTH curves** (BLS with our constants; BN254 with
+  circomlib's own published t=7 arrays through the same verbatim template),
+  negative controls (out+1) REJECTED at t=7 on both curves, JS vs Python
+  **0/150 mismatches** (50 per arity), zh ladder unchanged (21/21).
+  Fresh evidence: `oracle_bls_poseidon.log`.
+
 ## The derivation (the closed forms — validated, not guessed)
 
 Given the official grain parameters (round constants `c[0..R_F+R_P-1]` as t-vectors, MDS
@@ -63,17 +105,17 @@ The deployed BN254 sources are UNTOUCHED. The BLS copies are generated from them
 ## Run recipes (the VPS workspace `/root/bls-test/`)
 
 ```bash
-cd /root/bls-test/sp          # this directory, synced there
-python3 grain_port.py          # oracle vs the official BLS params → byte-exact
+cd /root/bls-test/bls12-381    # this directory, synced there
+python3 grain_port.py          # oracle vs the official BLS params → byte-exact (t=3/5/7)
 python3 parse_circomlib.py     # needs ../node_modules/circomlib (circomlib 2.0.5)
 python3 hypotheses.py          # the structural recon
-python3 derive_sp.py           # THE DERIVATION — dual oracle
+python3 derive_sp.py           # THE DERIVATION — dual oracle (t=3/5/7)
 python3 make_bls_circuits.py   # emits ../circuits/*_bls12381.circom + constants
 cd /root/bls-test
 ./circom circuits/pool4_bls12381.circom --r1cs --wasm -p bls12381 -o build_bls/
-bash sp/build_oracles.sh        # the four circuit-oracle check circuits
-python3 sp/oracle_bls_poseidon.py   # circuit + cross-language + zh oracles
-node sp/gen-our-fixtures-bls12381.mjs   # the 5 fixtures → fixtures-bls12381/
+bash bls12-381/build_oracles.sh        # the six circuit-oracle check circuits (t=3/5/7 x both curves)
+python3 bls12-381/oracle_bls_poseidon.py   # circuit + cross-language + zh oracles
+node bls12-381/gen-our-fixtures-bls12381.mjs   # the 5 fixtures → fixtures-bls12381/
 for f in fixtures-bls12381/input-*.json; do
   node_modules/.bin/snarkjs wtns calculate build_bls/pool4_bls12381_js/pool4_bls12381.wasm $f /tmp/w.wtns
 done   # the witness oracle — 5/5
@@ -95,7 +137,10 @@ b70fcfbbbad64832a46c1f5c38c0fff4d65b4c4a58d9a5fd2cee806458837f62  pot18_bls_0000
 ## File map
 
 - `grain_port.py` — the pure-Python port of the official grain generator (the ORACLE:
-  byte-exact vs `params/poseidon_t{3,5}_bls12381.txt`, then generates the BN254 set).
+  byte-exact vs `params/poseidon_t{3,5,7}_bls12381.txt`, then generates the BN254 set
+  — t=3/5/7 for the multi-asset note arity; see the t=7 extension section above).
+- `calc_round_numbers.py` — the OFFICIAL round-number calculator, committed as fetched
+  from the hadeshash repo (the R_P source of record: the t=7 → 63 invocation).
 - `parse_circomlib.py` — parses circomlib's `poseidon_constants.circom` (the regression
   ground truth; regenerable — the 1.9 MB JSON is not committed).
 - `hypotheses.py` — the K-system structural recon against circomlib's published arrays.
@@ -108,8 +153,9 @@ b70fcfbbbad64832a46c1f5c38c0fff4d65b4c4a58d9a5fd2cee806458837f62  pot18_bls_0000
 - `gen-our-fixtures-bls12381.mjs` — the 5-fixture regeneration (the `gen-our-proofs-v3.mjs`
   shape, BLS Poseidon, no proving — the phase-2 zkey does not exist yet).
 - `fixtures-bls12381/` — the 5 witness inputs + metadata (the phase-2 proving inputs).
-- `params/` — the official grain outputs: BLS12-381 (the sagemath-docker run, 2026-12-07)
-  + BN254 (the grain-port-generated regression set).
+- `params/` — the official grain outputs: BLS12-381 t=3/5/7 (the sagemath-docker runs,
+  2026-12-07 + the t=7 addendum run 2026-12-10) + BN254 t=3/5/7 (the grain-port-generated
+  regression set; the t=7 one byte-checked against the official sage run).
 - `zh_bls12381.json` — the regenerated depth-20 zero ladder.
 - `migration-log-2026-12-07.txt` — the continuous evidence run (steps 1–8).
 

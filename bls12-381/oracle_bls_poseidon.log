@@ -1,9 +1,13 @@
 CIRCUIT ORACLE bls t=3: 10/10 witness accepts (python hash == in-circuit poseidon)
 CIRCUIT ORACLE bls t=5: 10/10 witness accepts (python hash == in-circuit poseidon)
+CIRCUIT ORACLE bls t=7: 10/10 witness accepts (python hash == in-circuit poseidon)
 CIRCUIT ORACLE bn t=3: 10/10 witness accepts (python hash == in-circuit poseidon)
 CIRCUIT ORACLE bn t=5: 10/10 witness accepts (python hash == in-circuit poseidon)
+CIRCUIT ORACLE bn t=7: 10/10 witness accepts (python hash == in-circuit poseidon)
 NEGATIVE CONTROL bls t=3 (out+1): witness REJECTED (expected: rejected)
 NEGATIVE CONTROL bn t=3 (out+1): witness REJECTED (expected: rejected)
-CROSS-LANGUAGE JS vs PYTHON: 0/100 mismatches
+NEGATIVE CONTROL bls t=7 (out+1): witness REJECTED (expected: rejected)
+NEGATIVE CONTROL bn t=7 (out+1): witness REJECTED (expected: rejected)
+CROSS-LANGUAGE JS vs PYTHON: 0/150 mismatches
 ZH LADDER: JS == Python for all 21 entries: True
 TASK 4 ORACLES ALL PASSED.

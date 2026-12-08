@@ -4,10 +4,17 @@
 # (the sagemath-docker copy at /root/bls-test/generate_parameters_grain.sage, 2026-12-07).
 #
 # ORACLE: this port must reproduce the official BLS12-381 parameters
-# (params/poseidon_t{3,5}_bls12381.txt — the sagemath-docker official run)
+# (params/poseidon_t{3,5,7}_bls12381.txt — the sagemath-docker official runs)
 # BYTE-FOR-BYTE, then it is trusted to regenerate the official BN254 constants
 # for the S/P byte-regression (the script header documents the exact BN254
 # invocations: n=254, t=3 R_P=57 / t=5 R_P=60 over 0x30644e72...).
+#
+# t=7 (the multi-asset note commitment Poseidon(6): circomlib's Poseidon(n)
+# uses t=n+1, so 6 inputs -> t=7): R_P=63 per the OFFICIAL calc_round_numbers.py
+# (n=255, t=7, alpha=5, M=128, security_margin=True -> raw R_P=57 -> rounded up
+# to the closest multiple of t = 63 = 7x9 — the validated rule: the same script
+# reproduces the documented t=3->57 and t=5->60; 63 == circomlib's hardcoded
+# N_ROUNDS_P[t-2] for t=7, so the verbatim-template discipline holds).
 #
 # GF(p) only (FIELD=1, SBOX=0, alpha=5) — the Poseidon production cases.
 
@@ -106,8 +113,10 @@ CASES = {
     # name: (field, sbox, n, t, R_F, R_P, prime)
     "bls_t3": (1, 0, 255, 3, 8, 57, BLS_P),
     "bls_t5": (1, 0, 255, 5, 8, 60, BLS_P),
+    "bls_t7": (1, 0, 255, 7, 8, 63, BLS_P),
     "bn_t3":  (1, 0, 254, 3, 8, 57, BN_P),
     "bn_t5":  (1, 0, 254, 5, 8, 60, BN_P),
+    "bn_t7":  (1, 0, 254, 7, 8, 63, BN_P),
 }
 
 
@@ -121,7 +130,7 @@ def main():
     # 1) ORACLE: byte-for-byte against the official BLS params files
     import ast, re
     ok = True
-    for name, tnum in (("bls_t3", 3), ("bls_t5", 5)):
+    for name, tnum in (("bls_t3", 3), ("bls_t5", 5), ("bls_t7", 7)):
         path = "params/poseidon_t%d_bls12381.txt" % tnum
         with open(path) as f:
             text = f.read()
@@ -147,7 +156,7 @@ def main():
     print("GRAIN PORT VALIDATED — official BLS parameters reproduced byte-for-byte.")
 
     # 2) generate the official BN254 constants (for the S/P byte-regression)
-    for name, tnum in (("bn_t3", 3), ("bn_t5", 5)):
+    for name, tnum in (("bn_t3", 3), ("bn_t5", 5), ("bn_t7", 7)):
         n, t, consts, mds = run_case(name)
         out = "params/poseidon_t%d_bn254.txt" % tnum
         with open(out, "w") as f:

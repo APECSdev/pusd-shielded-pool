@@ -16,10 +16,13 @@
 # DUAL ORACLE:
 #  (1) BYTE-REGRESSION (BN254): the derivation from the official BN254 grain
 #      constants must reproduce circomlib's published POSEIDON_C/S/M/P(t)
-#      byte-for-byte, t=3 AND t=5.
+#      byte-for-byte, t=3 AND t=5. (No published circomlib t=7 constants exist,
+#      so t=7 leans on oracle 2 + the grain-level byte-exactness of the port.)
 #  (2) FUNCTIONAL EQUALITY: optimized(x) == plain(x) — the official sage
 #      permutation (ark-all + sbox + full M every round) — on random inputs,
-#      both curves, both t.
+#      both curves, t in {3, 5, 7}. The t=7 case (R_P=63, the official
+#      calc_round_numbers.py value — see grain_port.py's header) is the
+#      multi-asset note-commitment arity (Poseidon(6) -> t=7).
 #
 # All arithmetic mod p; field-agnostic (BN254 0x30644e72... / BLS12-381
 # 0x73eda753...).
@@ -286,8 +289,10 @@ def main():
     results = {}
     all_ok = True
 
-    # ============ ORACLE 1: BYTE-REGRESSION on BN254 (t=3, t=5) ============
-    for t, R_P in ((3, 57), (5, 60)):
+    # ============ ORACLE 1: BYTE-REGRESSION on BN254 (t=3, t=5, t=7) ============
+    # (t=7 is the multi-asset note arity — circomlib publishes t=3..17, so the
+    #  derivation is byte-proven AT the target arity, not only at t=3/5.)
+    for t, R_P in ((3, 57), (5, 60), (7, 63)):
         c, mds = load_params("params/poseidon_t%d_bn254.txt" % t, t, R_P)
         M_math = mds                       # grain as printed == math orientation
         der = derive(c, M_math, t, R_P, BN_P)
@@ -333,7 +338,7 @@ def main():
 
     # ============ THE BLS12-381 DERIVATION ====================================
     bls_out = {}
-    for t, R_P in ((3, 57), (5, 60)):
+    for t, R_P in ((3, 57), (5, 60), (7, 63)):
         c, mds = load_params("params/poseidon_t%d_bls12381.txt" % t, t, R_P)
         der = derive(c, mds, t, R_P, BLS_P)
         bls_out[str(t)] = {

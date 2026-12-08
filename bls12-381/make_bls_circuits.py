@@ -74,7 +74,7 @@ def make_perm(t):
 
 # ---- emitters ---------------------------------------------------------------
 def emit_constants_circom(d, path):
-    t3, t5 = d["3"], d["5"]
+    t3, t5, t7 = d["3"], d["5"], d["7"]
 
     def flat_block(arr):
         lines = ["            %s," % hx(x) for x in arr[:-1]]
@@ -89,14 +89,15 @@ def emit_constants_circom(d, path):
         return ",\n".join(rows)
 
     out = []
-    out.append("// BLS12-381 Poseidon constants (circomlib format) for t=3 and t=5.")
+    out.append("// BLS12-381 Poseidon constants (circomlib format) for t=3, t=5 and t=7.")
     out.append("// OFFICIAL grain parameters (generate_parameters_grain.sage:")
-    out.append("//   t=3: R_F=8 R_P=57 n=255 | t=5: R_F=8 R_P=60 n=255 over")
-    out.append("//   0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001)")
+    out.append("//   t=3: R_F=8 R_P=57 n=255 | t=5: R_F=8 R_P=60 n=255 | t=7: R_F=8 R_P=63 n=255")
+    out.append("//   over 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001)")
     out.append("// transformed to the circomlib optimized layout by sp/derive_sp.py.")
     out.append("// DUAL ORACLE: byte-regression vs circomlib's published BN254 C/S/P")
-    out.append("// (t=3, t=5, byte-exact) + functional equality vs the official")
-    out.append("// plain permutation (0 mismatches). See sp/oracle logs.")
+    out.append("// (t=3, t=5, t=7 byte-exact — circomlib publishes t=3..17, so the")
+    out.append("// derivation is proven AT the t=7 note arity) + functional equality")
+    out.append("// vs the official plain permutation (0 mismatches, all t). See sp/oracle logs.")
     out.append("")
     out.append("pragma circom 2.0.0;")
     out.append("")
@@ -110,6 +111,11 @@ def emit_constants_circom(d, path):
     out.append("        return")
     out.append("            [")
     out.append(flat_block(t5["C"]))
+    out.append("            ];")
+    out.append("    } else if (t==7) {")
+    out.append("        return")
+    out.append("            [")
+    out.append(flat_block(t7["C"]))
     out.append("            ];")
     out.append("    } else {")
     out.append("        return [0];")
@@ -127,6 +133,11 @@ def emit_constants_circom(d, path):
     out.append("        [")
     out.append(mat_block(t5["M_stored"]))
     out.append("        ];")
+    out.append("    } else if (t==7) {")
+    out.append("        return")
+    out.append("        [")
+    out.append(mat_block(t7["M_stored"]))
+    out.append("        ];")
     out.append("    } else {")
     out.append("        return [[0]];")
     out.append("    }")
@@ -143,6 +154,11 @@ def emit_constants_circom(d, path):
     out.append("        [")
     out.append(mat_block(t5["P_stored"]))
     out.append("        ];")
+    out.append("    } else if (t==7) {")
+    out.append("        return")
+    out.append("        [")
+    out.append(mat_block(t7["P_stored"]))
+    out.append("        ];")
     out.append("    } else {")
     out.append("        return [[0]];")
     out.append("    }")
@@ -158,6 +174,11 @@ def emit_constants_circom(d, path):
     out.append("        return")
     out.append("            [")
     out.append(flat_block(t5["S"]))
+    out.append("            ];")
+    out.append("    } else if (t==7) {")
+    out.append("        return")
+    out.append("            [")
+    out.append(flat_block(t7["S"]))
     out.append("            ];")
     out.append("    } else {")
     out.append("        return [0];")
@@ -193,7 +214,11 @@ def main():
           "5": {"C": [hx(x) for x in d["5"]["C"]], "S": [hx(x) for x in d["5"]["S"]],
                 "M": [[hx(x) for x in r] for r in d["5"]["M_stored"]],
                 "P": [[hx(x) for x in r] for r in d["5"]["P_stored"]],
-                "R_P": d["5"]["R_P"]}}
+                "R_P": d["5"]["R_P"]},
+          "7": {"C": [hx(x) for x in d["7"]["C"]], "S": [hx(x) for x in d["7"]["S"]],
+                "M": [[hx(x) for x in r] for r in d["7"]["M_stored"]],
+                "P": [[hx(x) for x in r] for r in d["7"]["P_stored"]],
+                "R_P": d["7"]["R_P"]}}
     with open(CIRCUITS + "poseidon_bls12381_constants.json", "w") as f:
         json.dump(js, f, indent=1)
     print("WROTE", CIRCUITS + "poseidon_bls12381_constants.json")

@@ -1,0 +1,76 @@
+# bench-multi6 — the working bench for the multi-asset covenant port (the fee-from-pool generation)
+
+**Status: THE BUILD IS GREEN (2026-12-10) — three action classes validate the FULL program on
+the real BCH-2026 VM in BOTH modes (consensus + standard), and the first four tamper gates bite.**
+
+The LIVE working copies run on the ceremony VPS at
+`/root/bls-test/g16cs-bench/chunked/bls12-381/bls-native-sound/` (the compute host — `node` v22,
+`@bitauth/libauth` from the bench's own node_modules). This directory is the committed MIRROR
+(the record); `script.mjs` + `walk-scripts.mjs` are the FULL files as they run (the multi-asset
+deltas are additive + env-gated: `POOL_TXIN_RANGE` and the `walkCore` export — stock builds stay
+byte-identical).
+
+## The measured build record (the first green run)
+
+```
+plain:  program 6,475 B  73f3bd53f4d09889fb8037addf58f09569413cd146277dbbd2582bf12ff32e4d, R 93 B
+hooked: program 7,563 B  4a209b8e5fb75a2e36e57d232f032da00930b7966939d08649982f44de852ba3,
+        R 170 B 093dd2532578149975119e35ff0b8a9da2f9a6f17b9c13e7be5e778abacfe448,
+        locking sha256 d99614857607cbc8d1c7e8eb2333dfb4caecf81d7c2bf41cd369dda96a757b67
+walks:  A 278 B (wrapped sha b56944a1c1fa…), B 291 B — the ONLY delta from the deployed: the 210-B carrier pin
+H-lock: 38 B (wrapped sha d4594916cfec…) — the state-pin covenant (<3> UTXOTOKCAT <catMutable> EQUALVERIFY)
+```
+
+| smoke (the action class) | shape | consensus | standard |
+|---|---|---|---|
+| transfer-fee (pv=0, bch=the fee — the zero-user-IO carve) | 7 in / 8 out | **VALID** (head 5,352,917 of 6,911,200 op) | **VALID** |
+| deposit-SPAWN (pv>0 in — the user's signed deposit, the introspection binding, the spawned holdings) | 8 in / 9 out | **VALID** (head 5,498,437 of 7,487,200) | **VALID** |
+| unshield (pv>0 out — the tokH legs + the payout) | 8 in / 10 out | **VALID** (head 5,381,670 of 7,064,800) | **VALID** |
+
+The tamper gates (all rejected): the state-commitment flip (check 5); **the float over-carve —
+1 sat beyond the proof-declared bchAbs (the exact-equality fee carve)**; **the wrong-category
+deposit (the introspection binding)**; **the payout overpay (the wrong-unshield pin)**.
+
+## The run recipe (VPS)
+
+```bash
+cd /root/bls-test/g16cs-bench/chunked/bls12-381/bls-native-sound
+BLS_VK_FIXTURES=/root/bls-test/build_multi/our-multi6.fixtures.json \
+  MULTI6_FIXDIR=/root/bls-test/fixtures-multi6-bls12381 \
+  POOL_CATEGORY_DISPLAY=<the pool category hex> \
+  node pool-build-multi6.mjs
+# bisect knobs: MULTI6_DEBUG_STOP=<stage> (1..12, 101..106, 801..803) + MULTI6_DEBUG_DUMP=1
+```
+
+The fixtures: the three-slot ceremony chain's `our-multi6.fixtures.json` (the
+`{vk, fixtures}` pair — release `role2-proving-assets-multi6-bls12381-v1`) + the multi-asset
+input JSONs (`fixtures-multi6-bls12381/`). The SMT witnesses derive per-fixture from the
+nullifier values (`smt-nullset.mjs` — no generator change needed).
+
+## The debugging lessons of this port (all measured — the new landmine register)
+
+1. **THE IF-BLOCK RESIDUE TRAP (the biggest):** items pushed inside a guarded IF body exist on
+   the assembler's SYMBOLIC stack but never materialize at runtime when the guard is false —
+   so any depth-counted cleanup AFTER the blocks (the D0-exit drop loop) overshoots on the false
+   path and eats a head item (the observed failure: the head's 48-B field-word SPLIT shifting).
+   **Rule: every IF body must restore its own symbolic depth (`while (st.length > S0) drop`)
+   before its ENDIF — both paths then agree.**
+2. **THE SPLIT-CHAIN STACK ORDER:** with two payloads on the stack, the second sits ON TOP — a
+   `take()` helper splits the TOPMOST item unless the intended one is rolled up first (the
+   measured 18-B-tail failure). Rule: roll before splitting; consume each part fully.
+3. **THE CATEGORY INTROSPECTION BYTE ORDER:** UTXOTOKCAT/OUTTOKCAT push the ON-CHAIN
+   (reversed-display) category — a display-form compare rejects honest deposits. The on-chain
+   form needs no reversal op: it is the two RAW LE carrier slices concatenated SWAPPED
+   (`dcLo ‖ dcHi`).
+4. **THE 223-B DATA LIMIT IS TRANSACTION-TOTAL** (not per-output): a 242-B carrier cannot ride
+   one or two OP_RETURNs (163+87 = 250 counted). The wire drops newRoot (read from the state
+   output's commitment first half; the actionHash preimage binds it — TIGHTER than the old
+   carrier compare). The wire carrier = 210 B; the preimage stays 242 B (frozen).
+5. **THE MISSED-INDEX CLASS:** shifting an output map (the two-part detour and back) missed
+   one `outVal` index — the failure signature (a value pin comparing a WALK's sats against the
+   float delta) localized it instantly via the stage-bisect. Rule: after ANY index-map change,
+   grep-audit every pinned index against the class table.
+6. **The VM-number zero is the EMPTY push** (the probe's push-0 must be the OP_0 opcode, not a
+   1-byte data push — non-minimal numbers fail); libauth's `vm.debug()` returns the full
+   per-instruction TRACE ARRAY (the last entry = the failure state, `ip` = the byte offset in
+   the executing function; EQUALVERIFY failures report as "OP_VERIFY" — the fused EQUAL+VERIFY).

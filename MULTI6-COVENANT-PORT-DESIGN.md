@@ -28,15 +28,22 @@ user (entry is public by definition).
 | action class (from the VERIFIED carrier) | TXINPUTCOUNT | index 7 | index 8 |
 |---|---|---|---|
 | transfer / multi2 (pvAbs=0) — incl. the zero-user-IO fee carve | **7** | — | — |
-| unshield (pvAbs>0, pvSign=1) | **7** | tokH (H-locking) | — |
-| deposit-SPAWN (pvAbs>0, pvSign=0, category's first shield) | **7** | user P2PKH (depCat FT = pvAbs) | — |
+| unshield (pvAbs>0, pvSign=1) | **8** | tokH (H-locking) | — (payout @9) |
+| deposit-SPAWN (pvAbs>0, pvSign=0, category's first shield) | **8** | user P2PKH (depCat FT = pvAbs) | — |
 | bch-topup (pvAbs=0, bchSign=0) | **8** | user P2PKH (plain sats) | — |
-| deposit-EXISTING (pvAbs>0, pvSign=0) | **8** | tokH (H-locking) | user P2PKH (depCat FT = pvAbs) |
+| deposit-EXISTING (pvAbs>0, pvSign=0) | **9** | tokH (H-locking) | user P2PKH (depCat FT = pvAbs) |
 
-The program's graph pin becomes a RANGE: TXINPUTCOUNT ∈ [7, 8] (the generator-edit class
+(The first six inputs are ALWAYS [prog0, prog1, prog2, state, walkA, walkB] — the BCH float
+rides index 6 as the SEVENTH input; the classes add zero, one, or two inputs beyond it.)
+
+The program's graph pin becomes a RANGE: TXINPUTCOUNT ∈ [7, 10) (the generator-edit class
 proven at v3's GRAPH 3→5 edit). The HOOK pins the exact count per class — the dispatch
 runs on the carrier fields AFTER check 6 verifies them against the proof, so the class
-is proof-bound before any shape check consumes it.
+is proof-bound before any shape check consumes it. **The coverage kill (the DC check):**
+a deposit-class carrier REQUIRES count 8 or 9 — at count 7 neither deposit block fires,
+and without the explicit kill the notes would gain value with NOTHING on chain providing
+it (the nothing-from-nothing theft class). Every other (carrier, count) pair already dies
+at its own block's count pin: unshield at ≠8, topup at ≠8, transfer at ≠7.
 
 Outputs: 0 = the 242-B carrier OP_RETURN; 1 = the new state (locked to R, pool-cat
 mutable NFT, 0 FT, commitment = newRoot ‖ finalNullRoot — first half hook-pinned, second
@@ -73,15 +80,26 @@ concats in the frozen order. The preimage is 242 B — the size pin moves 288 �
 The LE-limb convention is kept so the walk scripts' key extraction (BIN2NUM + RSHIFT
 on the carrier's nf slices) and the nullifier SMT tooling are BYTE-UNCHANGED.
 
-## 4. The H-locking (the R-pin covenant — one script, every holdings UTXO)
+## 4. The H-locking (the STATE-PIN covenant — one script, every holdings UTXO)
 
-The BCH float UTXO and every per-category token-holdings UTXO lock to ONE minimal
-covenant: `<0> UTXOBYTECODE <R-locking-35B> EQUALVERIFY <1>`. A holdings UTXO can
-only be spent in a transaction whose input 0 runs the program R — and R's successful
-execution requires a valid Groth16 action under the pool VK, whose hook enforces the
-holdings' continuity rules for that same tx (§5). The holdings cannot move outside a
-real action. The walk scripts gain the SAME R-pin leg (their dust is liveness-critical:
-a thief spending a walk UTXO outside an action would kill the pool's ability to act).
+**Revised (the cycle break):** the first draft pinned the program R's locking inside the
+H-locking — but that is CIRCULAR (R's hook pins the H-locking's hash; an H-locking that
+embeds R's locking changes R's bytes with every iteration — no fixed point exists). The
+correct break comes from the new generation's own structure: **the state NFT is the ONLY
+pool-category mutable NFT that can ever exist** — no blanks, no fuel tags, no minting NFT
+("the only mint in the pool's life = genesis; the category never mints again") — and any
+transaction that spends it must execute R successfully, i.e. it IS a real Groth16 action.
+
+So the H-locking is ONE minimal covenant pinning the state's SHAPE:
+`<3> UTXOTOKCAT <catMutable 33B> EQUALVERIFY <1>` — a holdings UTXO can only be spent
+in a transaction whose input 3 carries the pool category as a mutable NFT (= the state
+UTXO, the only one in existence), whose spend requires a valid action, whose hook enforces
+the holdings' continuity rules for that same tx (§5). The holdings cannot move outside a
+real action; the program R IS the holdings covenant's enforcement engine. THE WALKS need
+NO new leg at all — the deployed walk scripts already pin the same state shape ("the STATE
+input is the pool's state NFT", the same pin as the hook's check 2), and the new generation's
+no-other-NFTs property makes that pin absolute. The walks' only delta is the carrier length
+(201 → 242).
 
 ## 5. The hook checks (pool-hook-multi6.mjs — the port of pool-hook-bls.mjs)
 
@@ -126,7 +144,13 @@ d. **The token legs** (pvAbs > 0):
 
 e. **The sentinel**: depCat == 0 means the public flow is BCH — a pvAbs>0 with the
    sentinel is only expressible as the BCH legs (b) (the circuit's one-hot slots make
-   a token flow on the sentinel category inexpressible in the proof).
+   a token flow on the sentinel category inexpressible in the proof; on-chain the deposit
+   binding dies naturally — no real category is the all-zero txid, so no token input can
+   match a zero depCat).
+f. **The deposit-class completeness kill (DC)**: a deposit-class carrier REQUIRES count
+   8 or 9 — at count 7 neither deposit block fires and, without the explicit kill, the
+   notes would gain value with NOTHING on chain providing it. Every other (carrier,
+   count) pair dies at its own block's count pin.
 
 ## 6. The new rejection classes for the gates (ruling item 6)
 

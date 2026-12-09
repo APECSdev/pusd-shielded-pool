@@ -62,6 +62,20 @@ DS+change smoke had to fund the tokH' sats from the user's input to balance), an
 token-validation rule fires BEFORE the scripts for the category/amount tampers (the rejection
 is what matters; the pin-level attribution is proven by the gates that only the scripts can see).
 
+## THE RED TEAM (2026-12-10 — GREEN): 68/68 as expected, 45/45 owner checks
+
+`pool-redteam-multi6.mjs` = the stock scenario battery (the pool-redteam-v3/bls pattern) re-pointed
+at the hooked multi-asset program under the three-slot chain's multi6 VK — the case list VERBATIM
+(controls, pins, layout, program, constants, transcript, statement, quotient, claims, canonical,
+points, staple, walks), every scenario riding the honest SEVEN-input pool envelope (the four
+R-locked dust, the state NFT, the two walks, the H-locked float) so the adversarial PROOF is tested
+against the honest rest of the pool tx. **68/68 as expected; the 45 owner checks (the input that
+must specifically reject) all pass, 0 missed.** Both positive controls accepted: the transfer-fee
+envelope AND the unshield with its own envelope (the U-class legs: the tokH H-input at index 7 +
+the payout). The adversarial classes: the pin/layout/program/constants/transcript/statement/
+quotient/claims/canonical/points/staple tampers all die in the graph/head (input 0 rejecting);
+the walk tampers die in the walk scripts (inputs 4/5). Report: `pool-redteam-multi6-report.json`.
+
 ## The run recipe (VPS)
 
 ```bash

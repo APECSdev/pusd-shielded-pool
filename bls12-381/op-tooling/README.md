@@ -53,3 +53,42 @@ pool-op-role2-bls.mjs                                        # VM-eval ×6, broa
 The deposit is the natural FIRST test: the onboarding class at the genesis empty tree
 (`isDeposit=1`, phantom in-notes, membership gated off) — the same class the v3.1 and
 v4h dress rehearsals ran first.
+
+## The multi6 op tools (2026-12-10 — the fee-from-pool generation)
+
+- `pool-deploy-multi6.mjs` — the ONE-TIME genesis deploy: anchor → mint (the minting NFT
+  ONLY, no FT supply — the multi6 pool category carries no token) → the deploy tx creates
+  the ENTIRE initial UTXO set (the mutable state NFT with the zh[20]‖EMPTY_NULL commitment
+  at the program locking, 3 program dust, walkA/walkB dust, the H-locked BCH float). The
+  minting capability DIES in the minting→mutable conversion — no blanks, no guard, no
+  vending is CONSENSUS-STRUCTURAL, not a covenant. No holdings at genesis (every category
+  spawns on its first deposit).
+- `pool-op-multi6.mjs` — the ONE-COMMAND op runner: the class dispatch (E transfer-fee /
+  DS deposit-spawn / DE deposit-existing / U unshield / T topup), the LIVE-tree witness
+  (the append at the current leaf count with the dense-shape assertion, the live nullifier
+  SMT via nullSetWitnessFor), prove-first under the final ceremony chain, the TWO-PASS FEE
+  (pass 1 estimates → measures the exact size → the fee = the size at the BARE 1-sat/B
+  floor; the deposit class is fee-proof-INDEPENDENT — no re-prove), every input VM-eval'd
+  BOTH modes, broadcast → the confirmation poll → the state advance. The state file tracks
+  the leaves, the note registry (per-note nk/rho/r secrets), the nullifier keys, the
+  float, the per-category holdings, all outpoints.
+- `chipnet-prep-multi6.mjs` — consolidate the wallet's token UTXOs into EXACT-FT deposit
+  inputs (the deposit class requires the user UTXO to carry EXACTLY pv FT — the count pin
+  allows at most one change output).
+- `chipnet-mint-asset.mjs` — mint a fresh chipnet FT category (the second-asset rehearsal).
+- `cpfp-booster.mjs` — the chipnet confirmation-war remedy (the 2026-11-11 class): a
+  high-fee child spending a stuck parent's change; the fee burns only on confirmation.
+
+**The chipnet confirmation war (2026-12-10, live):** the deploy chain (anchor 7593befd… →
+mint aac655c9… → deploy d5e33ce2…) + the prep tx broadcast clean but a spam-mining regime
+(219-B/99k-sat txs ≈ 452 sat/B) excluded ALL public-relay txs for hours (even 1425-sat/B
+boosters and fresh faucet claims) — the miner's mempool is partitioned from the
+ninja/imaginary relay view (the 2026-11-11 precedent; it resolves when a peered miner
+rotates in). CPFP boosters were attached to both chains (the fees burn only on
+confirmation). The op runner was validated end-to-end meanwhile via --no-broadcast: the DS
+deposit = 1 proof, 8/8 inputs valid both modes, 55,517 B, 0.998 sat/B, the float
+300,000 → 305,000, the tree 0 → 3 leaves.
+
+**The poseidon t7 note:** the single-asset `sweep-ws/poseidon-bls12381.mjs` tabulates t=3/5
+only; the multi6 notes need t=7 — the gen-dir copy (t3/t5/t7) was copied over it (a pure
+addition; the single-asset tools use t3/t5 only).

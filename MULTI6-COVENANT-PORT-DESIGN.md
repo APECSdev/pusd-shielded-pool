@@ -28,6 +28,23 @@ user (entry is public by definition).
 | action class (from the VERIFIED carrier) | TXINPUTCOUNT | index 7 | index 8 |
 |---|---|---|---|
 | transfer / multi2 (pvAbs=0) — incl. the zero-user-IO fee carve | **7** | — | — |
+
+**THE multi2 LIVENESS VERDICT (measured against the hook, 2026-12-11): the two-token
+zero-fee class is BENCH-ONLY BY WIRE NECESSITY — a standalone multi2 CANNOT BROADCAST.**
+The M4 check pins the float to `fOut === fIn + bch − 2·bch·bchSign` EXACTLY
+(pool-hook-multi6.mjs M4, `OP_NUMEQUALVERIFY`), and every other sat flow is pinned the same
+way: the dust pair (M3), the walks, the state leg, the 0-sat carrier — and the E-class count
+pin (8 outputs exactly) forecloses a change leg. With the multi2's `bch=0` the action's
+total input value equals its total pinned output value: **zero sats remain for a miner fee**,
+and the 1-sat/B relay floor (~55k sats at this action size) is unreachable. This is not a
+tooling gap: the multi2+fee combination is INEXPRESSIBLE under honest conservation (a fee
+needs a BCH-sentinel slot; two token in-notes leave none — the recorded design conclusion
+the sweep generator already encoded), and the hook's exact-value pins close every external
+escape. The class exists to prove the circuit's two-category property — which the acceptance
+suite's `multi2` positive and the sweep's 12 multi scenarios DO prove, in-VM — and any
+live two-token action would need a wire redesign (a fee-input variant would trip the class
+dispatch/count pins — a v0.2 wire change, not an extension). The live five-class matrix
+(2026-12-11, chipnet) is therefore the COMPLETE live set.
 | unshield (pvAbs>0, pvSign=1) | **8** | tokH (H-locking) | — (payout @9) |
 | deposit-SPAWN (pvAbs>0, pvSign=0, category's first shield) | **8** | user P2PKH (depCat FT = pvAbs) | — |
 | bch-topup (pvAbs=0, bchSign=0) | **8** | user P2PKH (plain sats) | — |

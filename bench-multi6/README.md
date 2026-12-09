@@ -31,6 +31,37 @@ The tamper gates (all rejected): the state-commitment flip (check 5); **the floa
 1 sat beyond the proof-declared bchAbs (the exact-equality fee carve)**; **the wrong-category
 deposit (the introspection binding)**; **the payout overpay (the wrong-unshield pin)**.
 
+## THE ACCEPTANCE SUITE (2026-12-10 — GREEN): seven positive class shapes + 21 rejection gates
+
+`pool-test-multi6.mjs` = the one-command acceptance gate (all five action classes + the full
+rejection battery of the design §6). The record of the green run:
+
+| the positive class shape | shape | verdict |
+|---|---|---|
+| transfer-fee (E) | 7 in / 8 out | VALID ×2 |
+| **multi2 (E, two note categories in one proof, zero-flow)** | 7 in / 8 out | VALID ×2 |
+| **bch-topup (T, the BCH sentinel slot moves value in-proof)** | 8 in / 9 out | VALID ×2 |
+| deposit-SPAWN (DS) | 8 in / 9 out | VALID ×2 |
+| deposit-SPAWN + change (DS, the outCount upper bound) | 8 in / 10 out | VALID ×2 |
+| **deposit-EXISTING (DE, the holdings grow)** | 9 in / 10 out | VALID ×2 |
+| unshield (U) | 8 in / 10 out | VALID ×2 |
+
+The 21 rejection gates (all bitten): the state flip; the float over-carve; the wrong-category
+deposit; the payout overpay; **the DC completeness kill (a deposit-class carrier at count 7)**;
+**the spawn-vs-existing confusion (the DE shape with the user's input at in7)**; the walk theft;
+the float redirect; the dust-pair tamper; the tokH' sats skim; **the unshield-at-7 / topup-at-7 /
+transfer-at-9 count confusions**; the carrier cm0/nf1 tampers; the state-NFT FT smuggle; the
+walkB target flip (finalNullRoot); the payout/tokH' wrong categories; the spawned-holdings
+underpay; the graph TXIN range (6 and 10). Gates 5 and 12 verified at BOTH layers — the
+harness's conservation check AND the script-level pins (`probe-dc-pin.mjs`: the DC kill and
+the T count pin each reject the program input independently).
+
+Two harness discoveries en route: **libauth's verifyTx enforces sats conservation** (the
+"sum of output values exceeds inputs" check — an extra safety layer beyond the scripts; the
+DS+change smoke had to fund the tokH' sats from the user's input to balance), and the
+token-validation rule fires BEFORE the scripts for the category/amount tampers (the rejection
+is what matters; the pin-level attribution is proven by the gates that only the scripts can see).
+
 ## The run recipe (VPS)
 
 ```bash

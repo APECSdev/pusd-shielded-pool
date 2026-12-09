@@ -76,6 +76,28 @@ the payout). The adversarial classes: the pin/layout/program/constants/transcrip
 quotient/claims/canonical/points/staple tampers all die in the graph/head (input 0 rejecting);
 the walk tampers die in the walk scripts (inputs 4/5). Report: `pool-redteam-multi6-report.json`.
 
+## THE LIVENESS SWEEP (2026-12-10 — GREEN): 64 cases / 0 failed, n_q 81..107
+
+`gen-sweep-inputs-multi6.mjs` (repo `bls12-381/`) mints 64 random honest scenarios — the fee
+carve (38), the two-category zero-fee multi2 (13), the BCH topup (13) — mirroring the fixture
+generator's witness building exactly; the proofs mint under the FINAL ceremony chain
+(`pool-multi6_bls_final.zkey` + the frozen wasm, ~3.3 s each, 64/64 rc=0). `pool-sweep-multi6.mjs`
+spends each as a REAL seven-input pool action on both VMs. **64 cases, 0 failed; the quotient
+spread n_q 81..107.** Min margins: input 1 **6.92% cons / 6.66% std** (the executor budget class —
+the same ~6% design margin as the single-asset generation's 6.00/6.45), input 2 6.57/6.31, the
+head 19.84/18.91, the walks 38.18/36.26, the H-float 98.13/97.72, the class legs 99.69.
+**The sweep's measured modeling lesson: the fee-carve float is sized PER CASE** (fIn = fee +
+a 2000-sat buffer) — the first run's fixed 5000-sat float minus a large fee dropped below the
+standard dust floor (7 cases, all consensus-VALID, standard-only dust rejections); the production
+op tooling must size the float = the measured fee + the buffer (exactly what the op port does).
+Also measured: the multi2+fee combination is INEXPRESSIBLE under honest conservation (the fee
+needs a BCH-sentinel slot; two in-notes can hold one token category + the sentinel) — the
+generator's JS conservation pre-check caught the first draft's shape; the honest two-category
+action is the zero-fee multi2 (the fixture's shape).
+snarkjs CLI note: `groth16 fullprove <input> <wasm> <zkey> <proof> <public>` — the WASM comes
+BEFORE the zkey; the input JSONs must carry NO extra fields (the witness calculator rejects
+unknown signals: "Too many values for input signal …").
+
 ## The run recipe (VPS)
 
 ```bash

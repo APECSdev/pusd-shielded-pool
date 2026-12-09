@@ -1,0 +1,56 @@
+{
+ "generated": "2026-12-09T00:01:15.612Z",
+ "circuit": "pool-multi6_bls12381.circom @ 216,856 constraints",
+ "fixtures": [
+  {
+   "label": "deposit",
+   "file": "fixtures-multi6-bls12381/input-deposit.json",
+   "actionHash": "11286067721169462720266574945511177689886869007306041137572963680920082694536",
+   "newMerkleRoot": "19691146339360763579400145825392191280645607026895907086198092734787284268879"
+  },
+  {
+   "label": "transfer-fee",
+   "file": "fixtures-multi6-bls12381/input-transfer-fee.json",
+   "actionHash": "4568069534742529326142125472337113665990266157479376999818572348286293040677",
+   "newMerkleRoot": "30849560239398077140285193731645578560261500335502759740493801137917559419293"
+  },
+  {
+   "label": "unshield",
+   "file": "fixtures-multi6-bls12381/input-unshield.json",
+   "actionHash": "3169628425886589723015114861638554619329856675577167852719870266194297946244",
+   "newMerkleRoot": "39804442550729476901588199607877278416582677492567385880484443621711791156635"
+  },
+  {
+   "label": "multi2",
+   "file": "fixtures-multi6-bls12381/input-multi2.json",
+   "actionHash": "1477825224671743984755434732183375581319030647306782438915772375583760681167",
+   "newMerkleRoot": "9437574262802173726027883117762822382780236075171532372843811610635529384733"
+  },
+  {
+   "label": "bch-topup",
+   "file": "fixtures-multi6-bls12381/input-bch-topup.json",
+   "actionHash": "11866545875755674058715179028903600776843442387907346038087184424250826911315",
+   "newMerkleRoot": "14220174457334794134821953276404296508616608401158877272504217221167830352649"
+  },
+  {
+   "label": "bad-converter",
+   "file": "fixtures-multi6-bls12381/input-bad-converter.json",
+   "expect": "wtns FAIL"
+  },
+  {
+   "label": "bad-feeovercarve",
+   "file": "fixtures-multi6-bls12381/input-bad-feeovercarve.json",
+   "expect": "wtns FAIL"
+  },
+  {
+   "label": "bad-unknowncat",
+   "file": "fixtures-multi6-bls12381/input-bad-unknowncat.json",
+   "expect": "wtns FAIL"
+  },
+  {
+   "label": "bad-wrongunshield",
+   "file": "fixtures-multi6-bls12381/input-bad-wrongunshield.json",
+   "expect": "wtns FAIL"
+  }
+ ]
+}

@@ -291,6 +291,18 @@ template PoolMulti6(TREE_DEPTH, VALUE_BITS) {
     component bchRange = RangeCheck(VALUE_BITS);
     bchRange.in <== bchAbs;
 
+    // ---------- the zero-flow relaxations ----------
+    // The slot-bindings below are gated on the flow being NONZERO: a zero-fee or
+    // zero-token action keeps every slot assignment free (a pure two-token
+    // transfer with no BCH note stays expressible), while ANY nonzero flow must
+    // still land on a slot of its true category — the fee leg keeps its teeth.
+    component pvZero = IsZero();
+    pvZero.in <== publicValueAbs;
+    signal pvNz <== 1 - pvZero.out;
+    component bchZero = IsZero();
+    bchZero.in <== bchAbs;
+    signal bchNz <== 1 - bchZero.out;
+
     // ---------- the supply slots and their categories ----------
     // slot 0/1 = the in-notes' categories; slot 2 = the deposit category.
     signal slotHi[3];
@@ -340,8 +352,10 @@ template PoolMulti6(TREE_DEPTH, VALUE_BITS) {
         depEqLo[k].in[1] <== depCatLo;
         depMatch[k] <== depEqHi[k].out * depEqLo[k].out;
     }
+    signal tBind[3];
     for (var k = 0; k < 3; k++) {
-        tokenSlot[k] * (1 - depMatch[k]) === 0;
+        tBind[k] <== tokenSlot[k] * pvNz;
+        tBind[k] * (1 - depMatch[k]) === 0;
     }
 
     // the public BCH flow: exactly one slot, whose category is the SENTINEL (0,0)
@@ -349,13 +363,15 @@ template PoolMulti6(TREE_DEPTH, VALUE_BITS) {
     component zeroHi[3];
     component zeroLo[3];
     signal zeroMatch[3];
+    signal bBind[3];
     for (var k = 0; k < 3; k++) {
         zeroHi[k] = IsZero();
         zeroHi[k].in <== slotHi[k];
         zeroLo[k] = IsZero();
         zeroLo[k].in <== slotLo[k];
         zeroMatch[k] <== zeroHi[k].out * zeroLo[k].out;
-        bchSlot[k] * (1 - zeroMatch[k]) === 0;
+        bBind[k] <== bchSlot[k] * bchNz;
+        bBind[k] * (1 - zeroMatch[k]) === 0;
     }
 
     // ---------- per-slot conservation ----------

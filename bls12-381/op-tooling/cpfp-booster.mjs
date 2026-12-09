@@ -42,7 +42,7 @@ for (const r of refs) {
     if (u.token_data) throw new Error('booster inputs must be PLAIN sats (got a token UTXO)');
     sources.push({ lockingBytecode: fundLocking, valueSatoshis: sats });
     sum += sats;
-    try { await rpc('blockchain.transaction.get_merkle', [r.txid, 0]); } catch { mempoolOnly.push(r.txid.slice(0, 10)); }
+    try { await rpc('blockchain.transaction.get_merkle', [r.txid]); } catch { mempoolOnly.push(r.txid.slice(0, 10)); }
 }
 console.log(`booster: ${refs.length} inputs, ${sum} sats (${mempoolOnly.length ? 'PARENTS UNCONFIRMED: ' + mempoolOnly.join(',') + ' — the package rate is what counts' : 'all confirmed'})`);
 

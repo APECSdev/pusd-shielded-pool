@@ -495,7 +495,7 @@ console.log('polling for confirmation (up to ~30 min)…');
 let confirmed = null;
 for (let t = 0; t < 90 && !confirmed; t++) {
     await new Promise((r) => setTimeout(r, 20000));
-    try { confirmed = await rpc('blockchain.transaction.get_merkle', [txid, 0]); } catch { /* not yet */ }
+    try { confirmed = await rpc('blockchain.transaction.get_merkle', [txid]); } catch { /* not yet */ }
 }
 if (!confirmed) throw new Error('NOT CONFIRMED after 90 polls — check the explorer; the state was NOT advanced');
 console.log('CONFIRMED (merkle ' + (Array.isArray(confirmed) ? confirmed.length + ' branch hashes' : 'ok') + ')');

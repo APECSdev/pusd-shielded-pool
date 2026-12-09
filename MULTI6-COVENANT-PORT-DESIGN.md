@@ -45,9 +45,11 @@ and without the explicit kill the notes would gain value with NOTHING on chain p
 it (the nothing-from-nothing theft class). Every other (carrier, count) pair already dies
 at its own block's count pin: unshield at ≠8, topup at ≠8, transfer at ≠7.
 
-Outputs: 0 = the 242-B carrier OP_RETURN; 1 = the new state (locked to R, pool-cat
+Outputs: 0 = the 210-B carrier OP_RETURN (§3 — the 12-field packed layout MINUS newRoot);
+1 = the new state (locked to R, pool-cat
 mutable NFT, 0 FT, commitment = newRoot ‖ finalNullRoot — first half hook-pinned, second
-half walkB-pinned); 2, 3, 4 = the fresh program dust; 5, 6 = walkA′/walkB′; 7 = the BCH
+half walkB-pinned; the commitment's FIRST HALF carries newRoot ON-CHAIN, which is how the
+off-wire newRoot stays proof-bound); 2, 3, 4 = the fresh program dust; 5, 6 = walkA′/walkB′; 7 = the BCH
 float′ (H-locking); 8 = the token holdings′ (H-locking, category depCat — present on
 deposit and unshield); the unshield payout at the pinned index (P2PKH, depCat, pvAbs,
 sats = PINNED_DUST 1000); deposit classes may carry the user's change as ONE final
@@ -55,9 +57,12 @@ output (TXOUTPUTCOUNT = class-count or class-count + 1; the change can only come
 the user's own input sats — every pool leg is pinned exact, so nothing of the pool's can
 leak into it).
 
-## 3. The carrier (242 B, FROZEN with the circuit — LE limbs, the deployed convention)
+## 3. The carrier (the WIRE = 210 B, the actionHash PREIMAGE = 242 B — FROZEN with the
+circuit; LE limbs, the deployed convention)
 
 ```
+THE WIRE (out0's OP_RETURN push, 210 B — the 223-B standard data-carrier limit is
+TRANSACTION-TOTAL, so a 242-B push would not relay; newRoot therefore leaves the wire):
 [0..32)   nf0        LE   — the nullifier set SMT walks + the R2 nf0≠nf1 (in-circuit)
 [32..64)  nf1        LE
 [64..96)  cm0        LE   — pinned into the out-note NFTs' commitments… (see §5)
@@ -69,13 +74,17 @@ leak into it).
 [200..201) pvSign          — 0 = in (deposit), 1 = out (unshield)
 [201..209) bchAbs     LE8  — |public BCH flow| (topup / the fee carve)
 [209..210) bchSign          — 0 = in (topup), 1 = out (fee carve)
-[210..242) newRoot    LE   — proven by the in-circuit append ladder
+
+OFF-WIRE: newRoot — the 12th packed field. On-chain it rides out1's commitment FIRST
+HALF (check 9 pins the match), which is a TIGHTER binding than the old carrier compare:
+the proof itself pins the state's root. The wire prefix: 6a 4c d2 (OP_RETURN PUSHDATA1 210).
 ```
 
-The actionHash (public input n1) = SHA256 over the SAME fields in BIG-ENDIAN order
-(the frozen packed layout) with the top 3 bits cleared — the hook REVERSEBYTES's each
-multi-byte limb (the deployed check-6 pattern; the 1-byte signs need no reversal) and
-concats in the frozen order. The preimage is 242 B — the size pin moves 288 → 242.
+The actionHash (public input n1) = SHA256 over the SAME twelve fields in BIG-ENDIAN order
+(the frozen packed layout — INCLUDING the off-wire newRoot as the 12th field) with the top
+3 bits cleared — the hook REVERSEBYTES's each multi-byte limb (the deployed check-6
+pattern; the 1-byte signs need no reversal) and concats in the frozen order. The preimage
+is 242 B; the WIRE size pin moved 201 → 210.
 
 The LE-limb convention is kept so the walk scripts' key extraction (BIN2NUM + RSHIFT
 on the carrier's nf slices) and the nullifier SMT tooling are BYTE-UNCHANGED.
@@ -107,13 +116,13 @@ no-other-NFTs property makes that pin absolute. The walks' only delta is the car
 |---|---|---|
 | 1 | tx.version == 2 | unchanged |
 | 2 | state input (3) carries the pool category as a mutable NFT | unchanged |
-| 3 | out0 is exactly OP_RETURN <242 B> | 201 → 242 |
-| 4 | split the payload at the frozen offsets (12 fields, mixed sizes) | new split chain |
+| 3 | out0 is exactly OP_RETURN <210 B> | 201 → 210 (newRoot off-wire — §3) |
+| 4 | split the payload at the frozen offsets (11 wire fields, mixed sizes) | new split chain |
 | 4w | walkA/walkB lockings pinned by SHA256 (indexes 4/5) | unchanged |
 | 5 | n0 == the state commitment's first half (the stored note root) | unchanged |
-| 6 | n1 == SHA256(242-B packed preimage, BE limbs), top-3-bits cleared | the packed layout; size pin 288 → 242 |
+| 6 | n1 == SHA256(242-B packed preimage, BE limbs — the 12th field newRoot read from out1's commitment first half), top-3-bits cleared | the packed layout; the preimage stays 242 B |
 | 8m | THE CLASS DISPATCH + THE MULTI LEGS (below) | replaces the balance check |
-| 9 | out1 = the new state, locked to R, NFT-only, commitment first half == carrier newRoot | amount pin 0-FT (the balance no longer rides the state) |
+| 9 | out1 = the new state, locked to R, NFT-only, commitment first half = newRoot (read FROM it into the check-6 preimage — the off-wire binding, §3) | amount pin 0-FT (the balance no longer rides the state) |
 | 11 | drop-to-D0 exit discipline | unchanged |
 
 **8m — the multi legs** (every field consumed here is already proof-bound by check 6):

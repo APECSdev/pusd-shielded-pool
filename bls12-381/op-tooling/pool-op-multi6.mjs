@@ -192,7 +192,7 @@ if (CLASS === 'deposit') {
     const n0 = noteByLeaf.get(ins[0]), n1 = noteByLeaf.get(ins[1]);
     if (!n0 || !n1) throw new Error('in-notes not found in the registry (leaves ' + ins.join(',') + ')');
     if (n0.spent || n1.spent) throw new Error('an in-note is already spent');
-    spec.inNotes = [n0, n1];
+    spec.inNotes = [n0, n1].map((n) => ({...n, cat: catOf(n)}));   /* state notes carry catHi/catLo — buildWitness needs the assembled .cat */
     const c0 = catOf(n0), c1 = catOf(n1);
     const sentinelIdx = c0 === SENTINEL ? 0 : c1 === SENTINEL ? 1 : -1;
     if (sentinelIdx < 0) throw new Error(CLASS + ' requires ONE BCH-sentinel in-note (the fee/topup source) — leaves ' + ins.join(','));
@@ -215,7 +215,7 @@ if (CLASS === 'deposit') {
     } else if (CLASS === 'unshield') {
         spec.pv = BigInt(argOf('--amount', null) ?? (() => { throw new Error('--amount required'); })());
         spec.pvSign = 1n; spec.bchSign = 1n; spec.bch = 0n;   /* = fee + PAYOUT_DUST, patched per pass */
-        const tokChange = tokenNote.value - spec.pv;
+        const tokChange = BigInt(tokenNote.value) - spec.pv;   /* state-note values are JSON strings */
         if (tokChange < 0n) throw new Error('the token in-note (' + tokenNote.value + ') cannot cover the unshield (' + spec.pv + ')');
         spec.outNotes = [
             { value: tokChange, cat: tokCat, ...newSecrets() },
@@ -435,10 +435,17 @@ function buildTx(wit, fx, fee) {
 }
 
 /* ── the two-pass fee flow ────────────────────────────────────────────── */
+/* FEE_PAD: the unsigned estimate carries an EMPTY placeholder for the signed user
+   input — the real unlocking adds exactly sig(64+1) + push(1) + pubkey(33) + push(1)
+   = 100 B, so a fee converged to the bare estimate sits UNDER the 1 sat/B relay floor
+   and the broadcast dies 'min relay fee not met (code 66)' (measured live on the first
+   DS deposit attempt: fee 55,517 vs the 55,617-B signed tx). The transfer/unshield
+   classes carry NO signed input — their estimate is the true size (pad 0). */
+const FEE_PAD = (CLASS === 'deposit' || CLASS === 'topup') ? 100n : 0n;
 const FEE_EST = 60000n;
 const userSats = userUtxo ? userUtxo.sats : 0n;
 let fee = FEE_EST, wit = null, fx = null, built = null;
-for (let pass = 1; pass <= 3; pass++) {
+for (let pass = 1; pass <= 4; pass++) {
     wit = buildWitness(fee, userSats);
     if (!fx || CLASS !== 'deposit') {   /* the deposit's proof is fee-independent (bch fixed) */
         const pr = fullprove(wit.input);
@@ -447,10 +454,14 @@ for (let pass = 1; pass <= 3; pass++) {
     }
     built = buildTx(wit, fx, fee);
     const size = BigInt(encodeTransactionBCH(built.ctx.transaction).length);
-    console.log(`pass ${pass}: size ${size}B · fee target ${size} (was ${fee}) · bch ${spec.bch}`);
-    if (size === fee) break;
-    fee = size;
-    if (pass === 3) throw new Error('the fee did not converge in 3 passes');
+    console.log(`pass ${pass}: size ${size}B · fee covers ${fee} ≥ size+pad ${size + FEE_PAD} · bch ${spec.bch}`);
+    /* CONVERGENCE = COVERAGE, not equality: the carve classes (transfer/unshield) RE-PROVE per
+       fee change and the fresh proof's minimal pushes jitter the size by ±~700 B — a size===fee
+       target oscillates forever (measured live: 55,217 → 55,889 → 55,457, pass-3 throw). The
+       proof-independent classes (deposit/topup) have stable sizes and converge exactly. */
+    if (size + FEE_PAD <= fee) break;
+    fee = size + FEE_PAD;
+    if (pass === 4) throw new Error('the fee did not converge in 4 passes');
 }
 const ctx = built.ctx;
 
@@ -460,7 +471,13 @@ const txInputs = [
     outpoint(state.outpoints.dust[0]), outpoint(state.outpoints.dust[1]), outpoint(state.outpoints.dust[2]),
     outpoint(state.outpoints.state), outpoint(state.outpoints.walks[0]), outpoint(state.outpoints.walks[1]), outpoint(state.outpoints.float),
 ];
-if (CLASS === 'deposit') { txInputs.push(outpoint(userUtxo)); if (spec.depositExisting) txInputs.push(outpoint(state.holdings[spec.catKey])); }
+if (CLASS === 'deposit') {   /* THE WIRING MUST MIRROR THE BUILT ENVELOPE: DE pins tokH@7 / user@8 (the
+    acceptance gate rejects the reverse). The first live DE broadcast wired them swapped — the
+    local VM passed (it never sees outpoints) and the node rejected at the H-covenant's
+    OP_EQUALVERIFY (code 16): the self-consistent-state trap, the recorded landmine class. */
+    if (spec.depositExisting) { txInputs.push(outpoint(state.holdings[spec.catKey])); txInputs.push(outpoint(userUtxo)); }
+    else txInputs.push(outpoint(userUtxo));
+}
 if (CLASS === 'unshield') { txInputs.push(outpoint(state.holdings[spec.payoutCat.toString(16).padStart(64, '0')])); }
 if (CLASS === 'topup') txInputs.push(outpoint(userUtxo));
 assert.equal(txInputs.length, ctx.transaction.inputs.length, 'input count mismatch');

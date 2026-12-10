@@ -95,9 +95,7 @@ THE GENERATION-2 PROGRAM (the owner's GOs, 2026-12-10 — see `PQAI-GENERATION-2
 contract, and the Q100 sweep committed with it): the S5 relayer is **CUT** (a wallet integration is
 the eventual path — not owed); **S6 M1-N multi-note withdrawals: GO**; the extractability/soundness
 write-up (carrying the exact quantum computation): **GO**; the deployment target is **5 denomination
-pools × k=2 (4-deposit flush chunks)** — the owner-corrected tier ladder (10x per tier, the
-CashShuffle schedule, top = 1B sats = 10 BCH, larger values in multiple txs): **100k · 1M ·
-10M · 100M · 1B sats** (0.001–10 BCH); the quantum goal is an honest **computed ≥ 100-bit** (the naive
+pools × k=2 (4-deposit flush chunks)** — the FINAL tier ladder (the 10x CashShuffle skeleton, top = 1B sats = 10 BCH, larger values in multiple txs, floor = 1M sats, actual sqrt(10)≈3.1623x geometric mid-tiers): **1M · 3,162,278 · 10M · 31,622,777 · 100M · 316,227,766 · 1B sats** (0.01–10 BCH, seven log-uniform tiers — the sub-1M rungs cut on the withdrawal-cost evidence: the ~$0.33 withdrawal exceeds a 100k note); the quantum goal is an honest **computed ≥ 100-bit** (the naive
 re-parameterization route is CLOSED by the tranche-1 sweep measurement — the deployed Z128 set is
 near-optimal for this protocol shape; the routes are the exact quantum computation first, then
 parallel repetition as the guaranteed fallback, with the 5-element digest either way).

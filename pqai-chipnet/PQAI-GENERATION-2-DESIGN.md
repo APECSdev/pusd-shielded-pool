@@ -1,0 +1,168 @@
+# PQAI GENERATION 2 — the design contract (2026-12-10, the owner's GOs)
+
+The owner's orders this session (binding, near-verbatim): (1) the S5 relayer is CUT (a wallet
+integration is the eventual path); (2) **GO: M1-N multi-note withdrawals**; (3) **GO: the
+simulation-extractability write-up + external review**; (4) **8 denomination pools** (the
+CashFusion tier model — the owner named CashShuffle); (5) the flush queue should be SMALLER
+than 16 (the recommendation taken: **k=2, 4-deposit chunks** across the tier fleet); (6) the
+honest quantum level must move **toward ~100-bit** ("there will be A LOT of criticism about
+64-bit security being TOO CHEAP TO ATTACK"); (7) **GO: the raised-parameter generation**
+(rebuild the prover + the engine, re-run the gates). UX note: multi-tx withdrawals may be
+abstracted in the wallet UI (the owner's call).
+
+Everything below is the contract the next tranches execute. Sources: `DESIGN-T9.md`, the Track 8
+report + `design-t8/params8.py` (the soundness calculator, read this session), `design-t8/
+tables8-output.txt` (the deployed set's per-round terms), `pq-hash/SPEC.md §4.5` (the quantum
+adversary section), the prover sources (`prover/src/*.rs`), and the chipnet rehearsal record.
+
+## 1. Q100 — the honest ~100-bit-quantum generation
+
+### 1.1 Where the level actually sits today (the two ceilings, from the sources)
+
+The deployed M1/Z128 set (`prover/cfg.rs`: queries 24, batch_pow 20, commit_pow 2, query_pow 24,
+4-element digests) computes, classically (params8.py, `tables8-output.txt`):
+
+    lambda_IOP 128.06 (binding round fold1, m=5); lambda 128, strict-digest 127.21
+    raw (no PoW): ali 174.94, deep 155.17, batch 116.33, fold1 126.06, query 104.70
+    PoW per site: batch 12(+8→20), fold1 2, query 24
+
+Two quantum ceilings:
+
+- **The IOP ceiling.** The SPEC §4.5 quantum view: Grover halves the grinding bits, and quantum
+  random-oracle analyses of BCS-compiled IOPs (Chiesa–Manohar–Spooner, TCC 2019) give roughly
+  λ_IOP/2 — indicative ~64-bit for a 128-bit classical set. This is the binding number, and it
+  is INDICATIVE, not computed for our set.
+- **The collision ceiling.** BHT quantum collision on 32-B digests ≈ 2^(8h/3) = ~85-bit (the
+  level of SHA-256 itself — the figure the reports publish).
+
+**The published "~85-bit quantum" is the friendlier of the two. The generation-2 soundness
+write-up must compute the deployed set's quantum level exactly and then make the Q100 number
+true by construction.** Note the trap the owner's instinct caught: adding PoW bits does NOT
+raise the quantum level (they halve under Grover). The RAW round terms must carry the target.
+
+### 1.2 The Q100 target parameters — THE SWEEP RAN (2026-12-10, the finding is binding)
+
+The sweep (`q100-sweep2.py`/`q100-diag.py`/`q100-sweep3.py`, committed alongside this doc,
+run against params8.py exactly as the calculator computes the deployed set) CLOSED the naive
+route with measurements:
+
+- **No (m, log_blowup, Q) shape reaches classical λ_IOP ≥ 200.** The box swept m ≤ 32,
+  lb ≤ 13, Q ≤ 128, max_log_arity 1–3. The binding term is the FRI fold round, and it is
+  NEAR ITS CEILING AT THE DEPLOYED SHAPE: fold1 = 128.06 at (m=5, lb=9, ar=3); every
+  enlargement LOWERS it (m=32, lb=13, Q=96 → 96.1; finer folds → 126.9–128.1; bigger m →
+  115.8 at m=16). The query round scales freely (Q=64 → 303 bits) but cannot lift the min.
+- **Conclusion: the deployed Z128 set is essentially optimal within this protocol shape —
+  the maintainer's parameterization was well-chosen, and a ~100-bit-quantum target CANNOT be
+  reached by re-parameterizing it.**
+
+The two viable routes, in the order the write-up (§4) will adjudicate them:
+
+1. **The exact quantum model (first).** The ~64-bit figure is the SPEC's blanket halving
+   heuristic ("indicative only; this track neither proves nor measures them"). The per-round
+   list-decoding bounds are information-theoretic; how much of the round term survives a
+   quantum adversary is precisely the question the extractability/soundness write-up must
+   settle with citations (CMS TCC 2019 and successors). If the honest computed level lands
+   ≥ ~100 at the current shape, no parameter change is needed and we publish the computation.
+2. **Parallel repetition (the guaranteed route).** Two INDEPENDENT Fiat-Shamir proofs of the
+   same statement, domain-separated, verified by the script back-to-back: soundness errors
+   multiply, so classical ≈ 128+128 = 256 and the halved quantum view ≈ 128 ≥ 100. Cost,
+   honestly: ~2× proof bytes (~150 KB at Z128, ~170–190 KB with the 5-element digest) and
+   ~2× the verifier inputs (the QRY class) — the withdrawal moves toward ~250–290 KB over
+   2–3 transactions, ≈ $0.47–0.55. The per-input budgets hold (each QRY input stays under
+   its cap; the tx count grows). The FS-repetition derivation is part of the write-up.
+3. **The 5-element digest** rides along either way: BHT quantum collision 85 → 106.7 bits.
+
+The Q100 decision tree: the write-up computes the exact quantum level → if < 100, ship
+repetition (route 2) + the digest widening; either way the published number is computed,
+not indicative.
+
+- **Classical λ_IOP ≥ 200** (so the halved quantum term ≥ 100). Levers, in the calculator's own
+  terms: the raw fold1/query/batch terms rise via **m** (the ADK list size; today 5, the sweep
+  range is 3..24 — large-m is large-LDE, costing trace/commit bytes), **ρ** (the FRI rate;
+  today 2^-9, tighter = better raw terms = more fold rounds), and **num_queries** (the raw
+  query term scales linearly; today 24). The PoW bits stay sized only for the classical margin.
+- **Digests 4 → 5 elements** (256 → 320 bits): the classical digest term 4h 128 → 160; the BHT
+  quantum collision 8h/3: 85 → **106.7-bit** (6 elements = 384-bit would give the 128-quantum
+  parity the design already names; 5 clears the ~100 target with margin).
+- **The sweep protocol** (the first execution tranche): a driver over `params8.py`/`bytes8.py`
+  importing the round formulas, sweeping (m, ρ, queries, pow) with the constraint: every RAW
+  round term ≥ 200 classically; report the byte model per candidate; pick the smallest-bytes
+  set that clears the bar. Deliverable: the Q100 set definition + the tables (the generation-2
+  `tables8` output) + the exact quantum computation (the halving applied per term, stated as
+  the indicative CMS framework it is, with the derivation in the write-up).
+
+### 1.3 The implementation surfaces (Q100)
+
+1. **The AIR digest** (`prover/src/stmt.rs`): `trunc` 4 → 5 elements; the M1 leaf/node values
+   widen; the witness/tree JS reference (`w/genesis.mjs`, `d/dpool.mjs` lanes) widens in step.
+2. **The wire** (`prover/src/wire.rs` + the bench `encodeA`): commitment/Merkle digests 32 → 40 B.
+3. **The on-chain engine** (R): the digest reads/comparisons widen; the per-input op re-measured
+   against the (41+unlocking)×800 budgets (the QRY inputs ran at ~90.9% at Z128 — Q100 needs
+   more QRY inputs, each under the 10-KB unlocking cap; the withdrawal grows toward the
+   ~190–220-KB/2–3-tx shape quoted to the owner).
+4. **The prover cfg** (`prover/src/cfg.rs`): the Q100 set.
+5. **Re-run**: vectors, the agreement suites, the gates (acceptance/red-team/sweep equivalents),
+   SOUNDNESS-T8-style review of the new tables, then the chipnet re-rehearsal.
+6. **The beauty to publish**: NO ceremony, NO trusted setup, NO migration — a STARK re-parameterizes
+   by rebuilding. (The Groth16 pool cannot raise its quantum level at any price.)
+
+### 1.4 What Q100 does NOT touch (stated for the record)
+
+Deposits (no proof, ~733 B), the flush (pure covenant computation), and the pool's covenants
+(except the digest-width constants in the R/W checks). The growth lands on withdrawals only.
+
+## 2. M1-N — multi-note withdrawals (N = 2, 4)
+
+Against the real code (read this session): M1 = 1,024-row trace = 32-slot blocks (slot 0 = the
+NF derivation, 1..30 = the tree path, 31 = pad), 17 columns, 11 periodic columns, 12 public
+values (ROOT[4]‖NF[4]‖CTX[4]).
+
+- **Trace**: 2^(10+log₂N) rows, N note-blocks, one-hot periodic selectors of period 32N gate
+  which (nkᵢ → NFᵢ) is live; the path constraints identical per block; ONE shared ROOT.
+- **Public values**: 4 + 4N + 4 lanes — the HEAD tail grows 3×32 B → (2+N)×32 B (N=4: 192 B).
+- **W covenant**: the N-insert branch — N SMT walks per withdrawal (~0.2M op each; W sits at
+  ~35% of budget at N=1; the unlocking stays ≪ the 10-KB cap through N=4).
+- **Proof bytes** (DESIGN-T9 §4 estimates): ~+3 KB per doubling + one arity-8 FRI round per
+  3 bits; N=4 ≈ 85–95 KB at Z128 (re-priced at Q100 by the §1.2 sweep); the script does N
+  inserts. Prover memory ~1.06 GB × N — N ≤ 4 practical.
+- **λ re-check**: the tables move with the trace height (2^12 at N=4) — re-run the calculator
+  at the new height as part of §1.2.
+- **Case format**: `m1n@…` with N (nk, r, sibs) triples; the driver's `withdraw` gains `--notes i,j,…`.
+
+## 3. The tier fleet — 8 pools × k=2
+
+- **Tiers (proposal, chipnet values; mainnet = the owner's final call)**: 10,000 · 25,000 ·
+  50,000 · 100,000 · 250,000 · 500,000 · 1,000,000 · 2,500,000 sats (the 1–2.5–5 banknote
+  ladder; ≈ $0.19–$46.50 at BCH $186). Larger amounts compose across tiers (the CashFusion
+  pattern); a future 9th/10th tier extends the ladder without touching anything below.
+- **k=2 (4-deposit flush chunks)**: deposits withdrawable after 4 same-tier deposits; flush
+  fee ≈ 12,500 sats/deposit (~$0.023); flush tx ≈ 37 KB; anonymity granularity 4. The k=2
+  rebuild = the D/W covenant re-parameterization (K_LOG, the worker CUTS split, the flush blob)
+  + the gates re-run. The queue semantics do not change: permissionless deposits from any
+  wallets, flush at exactly 2^k, the cumulative anonymity set = the whole tree under the
+  proven root.
+- **Deployment**: each tier = its own category (its own D + W + ring); the driver is already
+  parameterized; a fleet manifest (the registry holds one entry per tier).
+- **The honest trade, published**: 8 tiers split deposit volume 8 ways — per-tier anonymity
+  grows slower (the CashFusion-accepted cost); mitigated by volume, not code.
+
+## 4. The soundness/extractability write-up (GO item 3)
+
+`PQAI-SOUNDNESS-AND-EXTRACTABILITY.md` (the generation-2 deliverable, externally reviewable):
+(a) the extraction property statement for the batch-stark IOP; (b) the BCIKS20 Thm 7.2
+application (powers batching); (c) the FRI step (BATCHING-PROOF.md's result, restated for
+review); (d) **the exact quantum computation of the deployed Z128 set AND the Q100 set** (the
+Grover-halved terms per round, the CMS-halving caveat, the BHT digest bound at h=32 and h=40)
+— resolving the 64-vs-85 ambiguity in the published record; (e) the assumptions list, plainly.
+External review = the owner picks the reviewer or the publication route.
+
+## 5. Order of execution (the next tranches)
+
+1. **The Q100 parameter sweep** (params8.py driver; deliverable: the Q100 set + tables + the
+   quantum computation draft) — everything downstream prices against it.
+2. **The soundness/extractability write-up** (rests on 1).
+3. **The Q100 implementation** (digest widening through AIR/wire/engine; the gates).
+4. **M1-N** (on the Q100 base; the calculator re-check at 2^12; the W N-insert branch).
+5. **The k=2 covenant rebuild** (independent of 1–4; can interleave).
+6. **The 8-tier chipnet fleet rehearsal** (the driver runs the full lifecycle per tier).
+7. Mainnet on the owner's GO — no ceremony stands in the way, because none exists.

@@ -131,22 +131,28 @@ values (ROOT[4]‖NF[4]‖CTX[4]).
 
 ## 3. The tier fleet — 8 pools × k=2
 
-- **Tiers (FINAL, the owner's floor call 2026-12-10 — the 1–2.5–5 ladder REJECTED, then the
-  sub-1M rungs cut on the withdrawal-cost evidence)**: the 10x-per-tier CashShuffle skeleton,
-  top capped at 1,000,000,000 sats = 10 BCH (≈ $2,500 at the owner's ~$250/BCH pricing), any
-  larger value sent in multiple transactions, **floor = 1,000,000 sats**, and **actual
-  geometric mid-tiers** (the true halfway, x-sqrt(10) ≈ 3.1623 steps — log-uniform). THE
-  LADDER (SEVEN tiers): **1,000,000 · 3,162,278 · 10,000,000 · 31,622,777 · 100,000,000 ·
-  316,227,766 · 1,000,000,000 sats** (= 0.01 · 0.0316 · 0.1 · 0.3162 · 1 · 3.1623 · 10 BCH;
-  the mid values are sqrt(10)-multiples rounded to integer sats). The floor rationale
+- **Tiers (FINAL, the owner's mid-tier correction applied 2026-12-10)**: the 10x-per-tier
+  CashShuffle skeleton, top capped at 1,000,000,000 sats = 10 BCH (≈ $2,500 at the owner's
+  ~$250/BCH pricing), any larger value sent in multiple transactions, **floor = 1,000,000
+  sats**, and mid-tiers in **DOLLAR space** (the owner rejected the geometric sqrt(10)≈3.16x
+  mids as TOO LOW — "$7.91 between $2.50 and $25 makes no sense; I want the DOLLAR values
+  in between"). THE LADDER (SEVEN tiers, the 1–5–10 banknote pattern — mids at half the
+  top rung, the real-world denomination convention): **1,000,000 · 5,000,000 · 10,000,000 ·
+  50,000,000 · 100,000,000 · 500,000,000 · 1,000,000,000 sats** (= 0.01 · 0.05 · 0.1 ·
+  0.5 · 1 · 5 · 10 BCH ≈ $2.50 · $12.50 · $25 · $125 · $250 · $1,250 · $2,500; steps
+  alternate x5, x2). The geometric-mid lesson recorded: the sqrt(10) mid is the halfway in
+  RATIO space but sits low in each DOLLAR gap ($7.91 leaves a $17 hole above it), and the
+  round-down pain concentrates exactly there — the banknote mid ($12.50) drops the
+  worst-case unshielded remainder from ~$17 to ~$12.50 per gap. The floor rationale
   (measured, value-independent costs): the withdrawal alone is ~133,000 sats ≈ $0.33 (2-tx,
   ~133 KB, the STARK proof rides it) — at 100k sats the withdrawal EXCEEDS the note (145%
   round trip; 48% at 300k) — the 1M floor carries ~14.5% at Z128 / ~4.5% with M1-N N=4
-  batching (one proof, four notes), 4.9% → ~1.6% batched at the 3.16M mid, negligible
-  above. Q100 raises the withdrawal to ~$0.47–0.55 → the batched 1M floor stays ≤ ~7%.
-  Amounts compose across tiers (the CashFusion pattern); the cap rule replaces any higher
-  tier. Below ~$2.50 the plain CashFusion-class tools are the better fit — this pool's job
-  is the $2.50–$2,500 range.
+  batching (one proof, four notes), ~4.9% at the 5M mid unbatched, negligible above. Q100
+  raises the withdrawal to ~$0.47–0.55 → the batched 1M floor stays ≤ ~7%. Amounts compose
+  across tiers (the CashFusion pattern); the cap rule replaces any higher tier. Below ~$2.50
+  the plain CashFusion-class tools are the better fit — this pool's job is the $2.50–$2,500
+  range. The literal dollar-average alternative (mids exactly $13.75 / $137.50 / $1,375 →
+  5.5M · 55M · 550M sats) was offered and is on record if ever wanted.
 - **k=2 (4-deposit flush chunks)**: deposits withdrawable after 4 same-tier deposits; flush
   fee ≈ 12,500 sats/deposit (~$0.023); flush tx ≈ 37 KB; anonymity granularity 4. The k=2
   rebuild = the D/W covenant re-parameterization (K_LOG, the worker CUTS split, the flush blob)

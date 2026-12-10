@@ -393,12 +393,19 @@ function buildTx(wit, fx, fee) {
 
     if (CLASS === 'deposit') {
         const S = userUtxo.sats;
-        const change = S - TOKH_DUST - spec.bch - fee;
-        if (change < 0n) throw new Error(`the user UTXO (${S} sats) cannot cover the tokH dust + bch + fee (${TOKH_DUST} + ${spec.bch} + ${fee})`);
+        /* F1 (the Nito review 2026-12-12, confirmed on chain): the DE spends the tokH input
+           whose own dust already funds tokH' — subtracting TOKH_DUST from the USER leg
+           double-funds it and the extra 1,000 became miner fee (the live DE burned 61,000
+           against the model's 60,000). The SPAWN keeps the subtraction: there the user leg
+           genuinely funds the newborn tokH'. */
+        const tokHDustFromUser = spec.depositExisting ? 0n : TOKH_DUST;
+        const change = S - tokHDustFromUser - spec.bch - fee;
+        if (change < 0n) throw new Error(`the user UTXO (${S} sats) cannot cover the tokH dust + bch + fee (${tokHDustFromUser} + ${spec.bch} + ${fee})`);
         const depCatBytes = U(Buffer.from(spec.catKey, 'hex'));
         if (spec.depositExisting) {
             /* the DE pins tokH@7 / user@8 (the acceptance suite's gate 6 rejects the reverse) */
             const hold = state.holdings[spec.catKey];
+            if (BigInt(hold.sats) !== TOKH_DUST) throw new Error(`the DE routes the tokH input's own ${TOKH_DUST}-sat dust to tokH' — the holdings UTXO holds ${hold.sats} sats; refuse rather than mis-route`);
             sources.push({lockingBytecode: U(H.locking), valueSatoshis: BigInt(hold.sats), token: {category: depCatBytes, amount: BigInt(hold.ftAmount)}});
             inputs.push(U(H.unlocking));
             sources.push({lockingBytecode: U(userUtxo.locking), valueSatoshis: S, token: {category: depCatBytes, amount: spec.pv}});
@@ -431,7 +438,11 @@ function buildTx(wit, fx, fee) {
 
     const ctx = {sourceOutputs: sources.map(wrapO),
         transaction: {version: 2, locktime: 0, inputs: inputs.map((u, n) => ({outpointIndex: n, outpointTransactionHash: new Uint8Array(32), sequenceNumber: 0, unlockingBytecode: U(u)})), outputs: outputs.map(wrapO)}};
-    return {ctx, newCommit, fOut};
+    /* the F1 guard, made structural: the model fee MUST equal the tx-level sats burn on
+       EVERY class — the live DE's 1,000-sat tokH-dust double-fund slipped through exactly
+       this gap (burn 61,000 vs the model fee 60,000; the Nito review caught it on chain). */
+    const burn = sources.reduce((a, s) => a + s.valueSatoshis, 0n) - outputs.reduce((a, o) => a + o.valueSatoshis, 0n);
+    return {ctx, newCommit, fOut, burn};
 }
 
 /* ── the two-pass fee flow ────────────────────────────────────────────── */
@@ -464,6 +475,7 @@ for (let pass = 1; pass <= 4; pass++) {
     if (pass === 4) throw new Error('the fee did not converge in 4 passes');
 }
 const ctx = built.ctx;
+assert.equal(built.burn, fee, `the tx-level burn ${built.burn} != the model fee ${fee} — the F1 class (the Nito review 2026-12-12)`);
 
 /* ── the real outpoints + signing + the VM eval ────────────────────────── */
 const outpoint = (o) => ({outpointTransactionHash: U(hexToBin(o.txid)), outpointIndex: o.vout, sequenceNumber: 0});

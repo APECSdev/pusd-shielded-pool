@@ -228,11 +228,17 @@ const mustReject = (name, ctx) => { const v = verifyTx(ctx, 'consensus'); consol
 { const bad = retx(t3, () => undefined, (o, j) => j === 9 && o.token ? {...o, token: {...o.token, amount: o.token.amount + 1n}} : undefined); mustReject('the payout overpays by 1 (the wrong-unshield pin)', bad); }
 
 /* ── the record ─────────────────────────────────────────────────────────── */
+const hexOf = (b) => Buffer.from(b).toString('hex');
 const out = {
-    plain: {program: plain.blob.length, programSha256: shaHex(plain.blob), R: plain.R.length, RSha256: shaHex(plain.R)},
-    hooked: {program: blob.length, programSha256: shaHex(blob), R: R.length, RSha256: shaHex(R), locking: shaHex(lock)},
-    walk: {walkA: walkA.length, walkB: walkB.length, walkALock: shaHex(U(WALK_LOCKS[0])), walkBLock: shaHex(U(WALK_LOCKS[1]))},
-    hlock: {script: H.script.length, locking: shaHex(U(H.locking))},
+    /* the byte dumps (the Nito 2026-12-12 ask): the full constant set for a client-side
+       program.js pin — regenerated per POOL_CATEGORY_DISPLAY, so the manifest IS the
+       per-pool dump; the lengths/shas stay the verification fields. NOTE: the printed
+       "locking" digest above is sha256 OF the 39-B locking bytes (a diagnostic), while
+       lockingHex below is the locking itself — the form that must match the chain. */
+    plain: {program: plain.blob.length, programHex: hexOf(plain.blob), programSha256: shaHex(plain.blob), R: plain.R.length, RHex: hexOf(plain.R), RSha256: shaHex(plain.R)},
+    hooked: {program: blob.length, programHex: hexOf(blob), programSha256: shaHex(blob), R: R.length, RHex: hexOf(R), RSha256: shaHex(R), locking: shaHex(lock), lockingHex: hexOf(lock)},
+    walk: {walkA: walkA.length, walkAHex: hexOf(walkA), walkB: walkB.length, walkBHex: hexOf(walkB), walkALock: shaHex(U(WALK_LOCKS[0])), walkALockHex: hexOf(U(WALK_LOCKS[0])), walkBLock: shaHex(U(WALK_LOCKS[1])), walkBLockHex: hexOf(U(WALK_LOCKS[1]))},
+    hlock: {script: H.script.length, scriptHex: hexOf(H.script), locking: shaHex(U(H.locking)), lockingHex: hexOf(U(H.locking))},
     smokes: ['transfer-fee', 'deposit', 'unshield'].map((L) => ({fixture: L})),
 };
 writeFileSync(new URL('./pool-build-multi6.json', import.meta.url), JSON.stringify(out, null, 1) + '\n');

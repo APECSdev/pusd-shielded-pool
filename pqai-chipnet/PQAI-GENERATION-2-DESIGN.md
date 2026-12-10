@@ -168,9 +168,29 @@ values (ROOT[4]‖NF[4]‖CTX[4]).
 - **The honest trade, published**: 8 tiers split deposit volume 8 ways — per-tier anonymity
   grows slower (the CashFusion-accepted cost); mitigated by volume, not code.
 
-## 4. The soundness/extractability write-up (GO item 3)
+## 4. The soundness/extractability write-up (GO item 3) — DELIVERED (2026-12-10)
 
-`PQAI-SOUNDNESS-AND-EXTRACTABILITY.md` (the generation-2 deliverable, externally reviewable):
+**`PQAI-SOUNDNESS-AND-EXTRACTABILITY.md` is WRITTEN (this directory). The verdict it reaches:**
+- **THE 64-VS-85 AMBIGUITY RESOLVED: the deployed pool's honest quantum level is ~64-bit**
+  (the Grover-halved fold1 round, 64.03), NOT ~85 — the 85.33 was the BHT *ceiling* on the
+  256-bit digests (an upper bound on what the hashes support), never the achieved level.
+  The site's honest-gaps line + the two-pools quantum row are corrected accordingly.
+- **Q100 = ROUTE 2, CONFIRMED BY THE WRITE-UP'S COMPUTATION** (route 1 closed twice over:
+  the sweep found no shape at classical ≥ 200, and the h=32 BHT ceiling caps any
+  single-proof quantum below 100): **parallel repetition (×2, domain-separated) + EVERY
+  binding digest widened to h=40 (the 5-element digest)** → λ^Q ≈ **106.7** (BHT-bound,
+  6.67 bits of margin over 100), classical ≈ **256**. THE HARD BUILD RULE the write-up
+  adds: the BHT ceiling binds at the NARROWEST binding digest in the path — the AIR lanes,
+  the wire digests, the FRI commitment digests AND the FS transcript digest must ALL go to
+  320 bits, or the ceiling stays 85.33 and Q100 fails. The mandatory λ_IOP re-measure gate
+  (params8 --asbuilt on the rebuilt vectors) applies before any published Q100 figure.
+- Costs restated at the owner's $250/BCH reference: the withdrawal at Q100 ≈ 250,000–290,000
+  sats over 2–3 txs (~$0.63–0.73; the earlier $0.47–0.55 was at $186/BCH).
+- External-review priorities (the write-up §6): (1) simulation extractability (assumed,
+  not proved — unchanged); (2) the parallel-repetition independence condition; (3)
+  BATCHING-PROOF.md + the [ADK]/[Sta21] interface; (4) the re-measured Q100 ledger.
+
+The commissioned scope (delivered in full):
 (a) the extraction property statement for the batch-stark IOP; (b) the BCIKS20 Thm 7.2
 application (powers batching); (c) the FRI step (BATCHING-PROOF.md's result, restated for
 review); (d) **the exact quantum computation of the deployed Z128 set AND the Q100 set** (the

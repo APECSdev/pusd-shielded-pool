@@ -309,6 +309,73 @@ fn swap(b: u64, out: &[Val; 4], sib: &[Val; 4]) -> [Val; 8] {
     if b == 1 { cat(sib, out) } else { cat(out, sib) }
 }
 
+// ------------------------------------------------------------- Q100 M1 trace machinery
+// The width-12 versions of the periodic table / slot rows / swap (PQAI-Q100-BUILD-SPEC.md sec. 3):
+// 15 periodic columns (rc0..rc11, F, Pt, C), 12-lane states, and the 5-word swap whose b lane
+// sits at u[5] — read by E/F2 only, never by D (the t-8 trick at the new width: D reads u[0..5)
+// = the 5 sibling lanes exactly).
+
+/// The 15 periodic columns of period 32 (Q100): rc0..rc11, F, Pt, C.
+pub fn periodic_columns5() -> Vec<Vec<Val>> {
+    let mut cols = vec![vec![Val::ZERO; SLOT]; 15];
+    for r in 0..SLOT {
+        let (rc, f, pt, c): ([Val; 12], u64, u64, u64) = match r {
+            1..=4 => (RC12_INIT[r - 1], 1, 0, 0),
+            5..=26 => {
+                let mut rc = [Val::ZERO; 12];
+                rc[0] = RC12_INT[r - 5];
+                (rc, 0, 1, 0)
+            }
+            27..=30 => (RC12_FINAL[r - 27], 1, 0, 0),
+            31 => ([Val::ZERO; 12], 0, 0, 1),
+            _ => ([Val::ZERO; 12], 0, 0, 0),
+        };
+        for i in 0..12 {
+            cols[i][r] = rc[i];
+        }
+        cols[12][r] = Val::from_u64(f);
+        cols[13][r] = Val::from_u64(pt);
+        cols[14][r] = Val::from_u64(c);
+    }
+    cols
+}
+
+/// 32 rows (s[12], u[12]) of one width-12 permutation of `inp`, the Q100 M1 layout. Row 31's s is
+/// P12(inp); its u cells are left 0 (the trace builder fills u0..u5 afterwards).
+pub fn slot_rows5(inp: [Val; 12], per: &[Vec<Val>]) -> Vec<([Val; 12], [Val; 12])> {
+    let mut rows = Vec::with_capacity(SLOT);
+    let mut s = inp;
+    for r in 0..SLOT {
+        let rc: [Val; 12] = core::array::from_fn(|i| per[i][r]);
+        let (f, pt, c) = (per[12][r] == Val::ONE, per[13][r] == Val::ONE, per[14][r] == Val::ONE);
+        let mut u = [Val::ZERO; 12];
+        let mut nxt = s;
+        if f {
+            u = core::array::from_fn(|i| (s[i] + rc[i]).cube());
+            nxt = mv_me12(&core::array::from_fn(|i| u[i] * u[i] * (s[i] + rc[i])));
+        } else if pt {
+            u[0] = (s[0] + rc[0]).cube();
+            let mut y = s;
+            y[0] = u[0] * u[0] * (s[0] + rc[0]);
+            nxt = mv_mi12(&y);
+        } else if !c {
+            nxt = mv_me12(&s);
+        }
+        rows.push((s, u));
+        s = nxt;
+    }
+    rows
+}
+
+/// The Q100 swap: next input = [digest5 | sib5 | 0, 0] (b=0) or [sib5 | digest5 | 0, 0] (b=1).
+fn swap5(b: u64, out: &[Val; 5], sib: &[Val; 5]) -> [Val; 12] {
+    let mut x = [Val::ZERO; 12];
+    let (l, r) = if b == 1 { (sib, out) } else { (out, sib) };
+    x[..5].copy_from_slice(l);
+    x[5..10].copy_from_slice(r);
+    x
+}
+
 // ------------------------------------------------------------------------------------------- M1
 
 pub const M1_WIDTH: usize = 17;
@@ -480,6 +547,195 @@ impl<AB: AirBuilder<F = Val>> Air<AB> for M1Air {
         }
         // 49-53 J_i: is_last_row u_i
         for i in 0..5 {
+            builder.assert_zero(last.clone() * u[i].clone());
+        }
+    }
+}
+
+// ------------------------------------------------------------------------ M1 (Q100, width 25)
+
+pub const M1Q100_WIDTH: usize = 25;
+
+#[derive(Clone)]
+pub struct M1Q100Air {
+    pub periodic: Vec<Vec<Val>>,
+}
+impl M1Q100Air {
+    pub fn new() -> Self {
+        Self { periodic: periodic_columns5() }
+    }
+}
+
+/// The Q100 M1 trace: 1,024 rows of s[12] u[12] z. Slot k permutes the width-12 input; the C row
+/// carries sib in u[0..5] and the swap bit in u[5]; slot 0 derives NF from cat12_4_4(nk, IV_NF)
+/// with the leaf preimage r as the b=0 "sib" (so the next input is [NF5 | r4 | 0,0,0] = the
+/// canonical `leaf_of` layout); slot 31 pads (permutes ROOT, sib 0, b 0).
+pub fn m1_trace5(w: &Witness5) -> RowMajorMatrix<Val> {
+    let per = periodic_columns5();
+    let mut v = Vec::with_capacity(1024 * M1Q100_WIDTH);
+    let mut inp = cat12_4_4(&w.nk, &iv_nf());
+    for k in 0..SLOT {
+        let mut sr = slot_rows5(inp, &per);
+        let (sib, b) = match k {
+            0 => {
+                let mut s5 = [Val::ZERO; 5];
+                s5[..4].copy_from_slice(&w.r);
+                (s5, 0)
+            }
+            1..=30 => (w.sibs[k - 1], w.bits[k - 1]),
+            _ => ([Val::ZERO; 5], 0),
+        };
+        for i in 0..5 {
+            sr[31].1[i] = sib[i];
+        }
+        sr[31].1[5] = Val::from_u64(b);
+        for (s, u) in &sr {
+            v.extend_from_slice(s);
+            v.extend_from_slice(u);
+            v.push(if k == 0 { Val::ONE } else { Val::ZERO });
+        }
+        inp = swap5(b, &trunc5(&sr[31].0), &sib);
+    }
+    RowMajorMatrix::new(v, M1Q100_WIDTH)
+}
+
+impl BaseAir<Val> for M1Q100Air {
+    fn width(&self) -> usize {
+        M1Q100_WIDTH
+    }
+    fn num_public_values(&self) -> usize {
+        14
+    }
+    fn num_periodic_columns(&self) -> usize {
+        15
+    }
+    fn periodic_columns(&self) -> Cow<'_, [Vec<Val>]> {
+        Cow::Borrowed(&self.periodic)
+    }
+    fn main_next_row_columns(&self) -> Vec<usize> {
+        (0..12).chain([24]).collect()
+    }
+}
+
+/// The width-12 Poseidon2 round constraints (Q100 M1): identical structure to `Round`, 12 lanes,
+/// the M4 three-block M_E and diag12+J M_I.
+struct Round5<E> {
+    s: Vec<E>,
+    u: Vec<E>,
+    sn: Vec<E>,
+    rc: Vec<E>,
+    f: E,
+    pt: E,
+    c: E,
+    l: E,
+}
+
+impl<E: PrimeCharacteristicRing + Clone> Round5<E>
+where
+    E: From<Val>,
+{
+    /// A_i: sigma_i (u_i - (s_i + rc_i)^3), sigma_0 = F + Pt, sigma_{i>=1} = F
+    fn sbox(&self, i: usize) -> E {
+        let sigma = if i == 0 { self.f.clone() + self.pt.clone() } else { self.f.clone() };
+        let x = self.s[i].clone() + self.rc[i].clone();
+        sigma * (self.u[i].clone() - x.cube())
+    }
+    /// C_j: (1 - C) s'_j - [F sum_i ME_ji u_i^2 (s_i + rc_i) + Pt (MI_j0 u_0^2 (s_0 + rc_0) + sum_{i>=1} MI_ji s_i)
+    ///                      + L sum_i ME_ji s_i]
+    fn round(&self, j: usize) -> E {
+        let full: E = (0..12)
+            .map(|i| {
+                E::from(Val::from_u64(me12(j, i)))
+                    * self.u[i].clone()
+                    * self.u[i].clone()
+                    * (self.s[i].clone() + self.rc[i].clone())
+            })
+            .sum();
+        let part: E = E::from(mi12(j, 0)) * self.u[0].clone() * self.u[0].clone() * (self.s[0].clone() + self.rc[0].clone())
+            + (1..12).map(|i| E::from(mi12(j, i)) * self.s[i].clone()).sum::<E>();
+        let lin: E = (0..12).map(|i| E::from(Val::from_u64(me12(j, i))) * self.s[i].clone()).sum();
+        (E::ONE - self.c.clone()) * self.sn[j].clone()
+            - (self.f.clone() * full + self.pt.clone() * part + self.l.clone() * lin)
+    }
+}
+
+impl<AB: AirBuilder<F = Val>> Air<AB> for M1Q100Air {
+    fn eval(&self, builder: &mut AB) {
+        let main = builder.main();
+        let loc: Vec<AB::Expr> = exprs::<AB, _>(main.current_slice());
+        let nxt: Vec<AB::Expr> = exprs::<AB, _>(main.next_slice());
+        let per: Vec<AB::Expr> = exprs::<AB, _>(builder.periodic_values());
+        let pv: Vec<AB::Expr> = exprs::<AB, _>(builder.public_values());
+        let (first, last, trans) = (builder.is_first_row(), builder.is_last_row(), builder.is_transition());
+        let (f, pt, c) = (per[12].clone(), per[13].clone(), per[14].clone());
+        let l = AB::Expr::ONE - f.clone() - pt.clone() - c.clone();
+        let rd = Round5 {
+            s: loc[0..12].to_vec(),
+            u: loc[12..24].to_vec(),
+            sn: nxt[0..12].to_vec(),
+            rc: per[0..12].to_vec(),
+            f: f.clone(),
+            pt: pt.clone(),
+            c: c.clone(),
+            l: l.clone(),
+        };
+        let (s, u, z, zn) = (&loc[0..12], &loc[12..24], loc[24].clone(), nxt[24].clone());
+        let b = u[5].clone();
+        // 1-12 A_i
+        for i in 0..12 {
+            builder.assert_zero(rd.sbox(i));
+        }
+        // 13-24 B_i: tau_0 = L, tau_1..5 = Pt + L, tau_6..11 = Pt + L + C
+        for i in 0..12 {
+            let tau = match i {
+                0 => l.clone(),
+                1..=5 => pt.clone() + l.clone(),
+                _ => pt.clone() + l.clone() + c.clone(),
+            };
+            builder.assert_zero(tau * u[i].clone());
+        }
+        // 25-36 C_j
+        for j in 0..12 {
+            builder.assert_zero(rd.round(j));
+        }
+        // 37-48 D_j: is_transition C (s'_j - w_j); w = the swapped next input. The b lane u[5] is
+        // read by E/F2 only — D reads u[0..5) (the 5 sibling lanes) exactly.
+        for j in 0..12 {
+            let w = if j < 5 {
+                s[j].clone() + b.clone() * (u[j].clone() - s[j].clone())
+            } else if j < 10 {
+                u[j - 5].clone() + b.clone() * (s[j - 5].clone() - u[j - 5].clone())
+            } else {
+                AB::Expr::ZERO
+            };
+            builder.assert_zero(trans.clone() * c.clone() * (nxt[j].clone() - w));
+        }
+        // 49 E
+        builder.assert_zero(c.clone() * b.clone() * (b.clone() - AB::Expr::ONE));
+        // 50-52 F0, F1, F2
+        builder.assert_zero(first.clone() * (z.clone() - AB::Expr::ONE));
+        builder.assert_zero(trans.clone() * (zn - (AB::Expr::ONE - c.clone()) * z.clone()));
+        builder.assert_zero(c.clone() * z.clone() * b.clone());
+        // 53-56 G_k: first row s[4..8] = IV_NF
+        let iv = iv_nf();
+        for k in 0..4 {
+            builder.assert_zero(first.clone() * (s[4 + k].clone() - AB::Expr::from(iv[k])));
+        }
+        // 57-60 G2 (NEW vs t=8): first row padding s[8..12] = 0 — the Q100 NF input is 12 words
+        // and its 4-word zero padding is part of the canonical nullifier preimage.
+        for j in 8..12 {
+            builder.assert_zero(first.clone() * s[j].clone());
+        }
+        // 61-65 H_j: C z (s_j - NF_j), NF = pv[5..10]
+        for j in 0..5 {
+            builder.assert_zero(c.clone() * z.clone() * (s[j].clone() - pv[5 + j].clone()));
+        }
+        // 66-70 I_j: is_last_row (s_j - ROOT_j), ROOT = pv[0..5]
+        for j in 0..5 {
+            builder.assert_zero(last.clone() * (s[j].clone() - pv[j].clone()));
+        }
+        // 71-76 J_i: is_last_row u_i = 0 (the pad slot: sib 0, b 0)
+        for i in 0..6 {
             builder.assert_zero(last.clone() * u[i].clone());
         }
     }

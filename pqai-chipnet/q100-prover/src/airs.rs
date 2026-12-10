@@ -16,7 +16,7 @@ use p3_lookup::{Count, InteractionBuilder};
 use p3_matrix::dense::RowMajorMatrix;
 
 use crate::cfg::Val;
-use crate::stmt::{M1Air, TCtlAir, THashAir};
+use crate::stmt::{M1Air, M1Q100Air, TCtlAir, THashAir};
 
 #[derive(Debug, Clone, Copy)]
 pub struct FibonacciAir {
@@ -288,6 +288,8 @@ pub enum TestAir {
     M1(M1Air),
     THash(THashAir),
     TCtl(TCtlAir),
+    /// The Q100 width-25 M1 (5-element digest, src/stmt.rs, PQAI-Q100-BUILD-SPEC.md)
+    M1Q100(M1Q100Air),
 }
 
 impl TestAir {
@@ -306,6 +308,7 @@ impl TestAir {
             Self::M1(_) => "m1(depth=30, log_n=10)".into(),
             Self::THash(_) => "m2.t_hash(log_n=10)".into(),
             Self::TCtl(_) => "m2.t_ctl(log_n=7)".into(),
+            Self::M1Q100(_) => "m1q100(depth=30, log_n=10)".into(),
         }
     }
 }
@@ -321,6 +324,7 @@ impl BaseAir<Val> for TestAir {
             Self::M1(a) => a.width(),
             Self::THash(a) => a.width(),
             Self::TCtl(a) => a.width(),
+            Self::M1Q100(a) => a.width(),
         }
     }
     fn num_public_values(&self) -> usize {
@@ -328,6 +332,7 @@ impl BaseAir<Val> for TestAir {
             Self::Fib(a) => <FibonacciAir as BaseAir<Val>>::num_public_values(a),
             Self::FibLookups(a) => <FibonacciAir as BaseAir<Val>>::num_public_values(&a.air),
             Self::M1(a) => a.num_public_values(),
+            Self::M1Q100(a) => a.num_public_values(),
             Self::TCtl(a) => a.num_public_values(),
             _ => 0,
         }
@@ -353,6 +358,7 @@ impl BaseAir<Val> for TestAir {
         match self {
             Self::Periodic(a) => a.num_periodic_columns(),
             Self::M1(a) => a.num_periodic_columns(),
+            Self::M1Q100(a) => a.num_periodic_columns(),
             Self::THash(a) => a.num_periodic_columns(),
             _ => 0,
         }
@@ -361,6 +367,7 @@ impl BaseAir<Val> for TestAir {
         match self {
             Self::Periodic(a) => a.periodic_columns(),
             Self::M1(a) => a.periodic_columns(),
+            Self::M1Q100(a) => a.periodic_columns(),
             Self::THash(a) => a.periodic_columns(),
             _ => Cow::Borrowed(&[]),
         }
@@ -370,6 +377,7 @@ impl BaseAir<Val> for TestAir {
     fn main_next_row_columns(&self) -> Vec<usize> {
         match self {
             Self::M1(a) => a.main_next_row_columns(),
+            Self::M1Q100(a) => a.main_next_row_columns(),
             Self::THash(a) => a.main_next_row_columns(),
             Self::TCtl(a) => a.main_next_row_columns(),
             _ => (0..self.width()).collect(),
@@ -393,6 +401,7 @@ impl<AB: AirBuilder<F = Val> + PermutationAirBuilder + InteractionBuilder> Air<A
             Self::FibLookups(a) => a.eval(builder),
             Self::MulLookups(a) => a.eval(builder),
             Self::M1(a) => a.eval(builder),
+            Self::M1Q100(a) => a.eval(builder),
             Self::THash(a) => a.eval(builder),
             Self::TCtl(a) => a.eval(builder),
         }

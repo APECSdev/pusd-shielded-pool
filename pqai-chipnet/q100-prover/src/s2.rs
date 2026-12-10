@@ -150,6 +150,15 @@ pub fn cmd_selftest(args: &[String]) {
         let trace_root: Vec<Val> = t.row_slice(n - 1).unwrap()[0..4].to_vec();
         let m1_native = trace_nf == nf && trace_root == root;
         let (v1, k1) = full_check(&c1.airs[0], t, &c1.pvs[0]);
+        // Q100 M1 (width 25, 5-element digest): the same leaf on the Witness5 relation.
+        let w5 = witness5(leaf, wseed);
+        let (nf5, root5) = native5(&w5);
+        let t5 = m1_trace5(&w5);
+        let n5 = t5.height();
+        let q_nf: Vec<Val> = t5.row_slice(31).unwrap()[0..5].to_vec();
+        let q_root: Vec<Val> = t5.row_slice(n5 - 1).unwrap()[0..5].to_vec();
+        let m1q_native = q_nf == nf5 && q_root == root5;
+        let (v5, k5) = full_check(&TestAir::M1Q100(M1Q100Air::new()), &t5, &public_values5(&w5));
         // M2
         let c2 = stmt_case(&format!("m2@{leaf}@{wseed}"), 0);
         let (th, tc) = (&c2.traces[0], &c2.traces[1]);
@@ -159,16 +168,20 @@ pub fn cmd_selftest(args: &[String]) {
         let bus = bus_balanced(th, tc);
         let lk = m2_lookups(&set, &c2.airs);
         let p3bus = p3_bus_ok(&c2.airs, &c2.traces, &c2.pvs, &lk);
-        let ok = m1_native && v1 == 0 && k1 == 53 && vh == 0 && kh == 40 && vc == 0 && kc == 31 && m2_native && bus && p3bus;
+        let ok = m1_native && v1 == 0 && k1 == 53 && vh == 0 && kh == 40 && vc == 0 && kc == 31 && m2_native && bus && p3bus
+            && m1q_native && v5 == 0;
         all &= ok;
         eprintln!(
             "{label}: M1 trace NF/ROOT == native {m1_native}, check_all_constraints {v1} violations ({k1} constraints/row); \
              M2 T_hash {vh} ({kh}/row), T_ctl {vc} ({kc}/row), NF/ROOT == native {m2_native}, bus exact {bus}, \
-             Plonky3 check_lookups {p3bus} -> {}",
+             Plonky3 check_lookups {p3bus}; Q100 M1 trace NF/ROOT == native {m1q_native}, \
+             check_all_constraints {v5} violations ({k5} constraints/row) -> {}",
             if ok { "PASS" } else { "FAIL" }
         );
         rows.push(json!({"case": label, "leaf_index": leaf, "witness_seed": wseed, "public_values": vs(&c1.pvs[0]),
             "m1": {"trace_matches_native": m1_native, "violations": v1, "air_constraints_per_row": k1},
+            "m1q100": {"trace_matches_native": m1q_native, "violations": v5, "air_constraints_per_row": k5,
+                        "nf": vs(&nf5), "root": vs(&root5)},
             "m2": {"t_hash_violations": vh, "t_hash_air_constraints_per_row": kh, "t_ctl_violations": vc,
                    "t_ctl_air_constraints_per_row": kc, "trace_matches_native": m2_native, "bus_exact": bus,
                    "plonky3_check_lookups": p3bus}, "pass": ok}));
@@ -244,6 +257,16 @@ pub fn cmd_mutate(args: &[String]) {
     let c1 = stmt_case(&format!("m1@{leaf}@{wseed}"), 0);
     let (cells1, miss1, _, h1) = scan(&c1.airs[0], &c1.traces[0], &c1.pvs[0], None);
     eprintln!("M1 ({label}): {} / {cells1} cells caught; missed {:?}", cells1 - miss1.len(), &miss1[..miss1.len().min(10)]);
+    // Q100 M1 (width 25): the same exhaustive single-cell scan on the 5-element-digest AIR.
+    let w5 = witness5(leaf, wseed);
+    let t5 = m1_trace5(&w5);
+    let (cells5, miss5, _, h5) = scan(&TestAir::M1Q100(M1Q100Air::new()), &t5, &public_values5(&w5), None);
+    eprintln!(
+        "M1Q100 ({label}): {} / {cells5} cells caught; missed {:?}",
+        cells5 - miss5.len(),
+        &miss5[..miss5.len().min(10)]
+    );
+
     let c2 = stmt_case(&format!("m2@{leaf}@{wseed}"), 0);
     let (th, tc) = (c2.traces[0].clone(), c2.traces[1].clone());
     let tc_for = tc.clone();
@@ -259,7 +282,7 @@ pub fn cmd_mutate(args: &[String]) {
         &missh[..missh.len().min(10)],
         &missc[..missc.len().min(10)]
     );
-    let all = miss1.is_empty() && missh.is_empty() && missc.is_empty();
+    let all = miss1.is_empty() && missh.is_empty() && missc.is_empty() && miss5.is_empty();
     write_vector(
         &out,
         &json!({
@@ -269,6 +292,7 @@ pub fn cmd_mutate(args: &[String]) {
                        0-based); the last bucket = bus only.",
             "witness": {"case": label, "leaf_index": leaf, "witness_seed": wseed},
             "m1": {"cells": cells1, "missed": miss1.len(), "first_failing_constraint_histogram": h1},
+            "m1q100": {"cells": cells5, "missed": miss5.len(), "first_failing_constraint_histogram": h5},
             "t_hash": {"cells": cellsh, "missed": missh.len(), "bus_only": bush, "first_failing_constraint_histogram": hh},
             "t_ctl": {"cells": cellsc, "missed": missc.len(), "bus_only": busc, "first_failing_constraint_histogram": hc},
             "seconds": t0.elapsed().as_secs_f64(),
@@ -342,6 +366,54 @@ pub fn cmd_forced(args: &[String]) {
     controls_ok &= v2 == "ACCEPTED";
     let mut rows = Vec::new();
     let mut all = controls_ok;
+    // Q100 M1 (width 25, 5-element digest): control + the analogous mutation battery through the
+    // same prove/verify path. Column map: s = 0..12, u = 12..24 (sib u[0..5), b = u[5]), z = 24;
+    // public values ROOT[0..5] NF[5..10] CTX[10..14].
+    let w5 = witness5(leaf, wseed);
+    let t5 = m1_trace5(&w5);
+    let pv5: Vec<Vec<Val>> = vec![public_values5(&w5)];
+    let airs5: Vec<crate::airs::TestAir> = vec![TestAir::M1Q100(M1Q100Air::new())];
+    let heights5 = vec![LOG_N_HASH];
+    let (pq, vq, _) = prove_and_verify(&set1, &airs5, &[t5.clone()], &pv5, &pv5, &heights5, 7);
+    eprintln!("control M1Q100 honest: {pq}; verify_batch {vq}");
+    controls_ok &= vq == "ACCEPTED";
+    let other5 = public_values5(&witness5(12345, 99));  // flat ROOT/NF/CTX for the foreign-ROOT splice
+    let mut runq = |name: &str, what: &str, traces: Vec<RowMajorMatrix<Val>>, pvs: Vec<Vec<Val>>| {
+        let t0 = Instant::now();
+        let (p, v, _) = prove_and_verify(&set1, &airs5, &traces, &pvs, &pvs, &heights5, 7);
+        let ok = v != "ACCEPTED";
+        all &= ok;
+        eprintln!("{name}: {p}; verify_batch {v} -> {}", if ok { "ok" } else { "UNEXPECTED ACCEPT" });
+        rows.push(json!({"name": name, "what": what, "statement": "M1Q100", "set": set1.name,
+            "prover": p, "verify_batch": v, "expected_reject": ok, "ms": t0.elapsed().as_millis(),
+            "case": "m1q100", "public_values": crate::pvs_json(&pvs)}));
+    };
+    let cellq = |t: &RowMajorMatrix<Val>, r: usize, c: usize, v: Val| {
+        let mut t = t.clone();
+        let w = t.width();
+        t.values[r * w + c] = v;
+        t
+    };
+    let gq = |t: &RowMajorMatrix<Val>, r: usize, c: usize| t.values[r * t.width() + c];
+    runq("m1q100 sbox cell", "u0 + 1 on row 1 (first full round): breaks A_0 and C_j", vec![cellq(&t5, 1, 12, gq(&t5, 1, 12) + Val::ONE)], pv5.clone());
+    runq("m1q100 state cell", "s3 + 1 on row 300 (partial round)", vec![cellq(&t5, 300, 3, gq(&t5, 300, 3) + Val::ONE)], pv5.clone());
+    runq("m1q100 sibling", "sibling u0 + 1 on slot 5's chain row (row 191): next slot input no longer matches", vec![cellq(&t5, 191, 12, gq(&t5, 191, 12) + Val::ONE)], pv5.clone());
+    runq("m1q100 bit = 2", "path bit u5 = 2 on slot 7's chain row (row 255)", vec![cellq(&t5, 255, 17, Val::from_u64(2))], pv5.clone());
+    runq("m1q100 z off", "z = 0 on row 5", vec![cellq(&t5, 5, 24, Val::ZERO)], pv5.clone());
+    runq("m1q100 IV lane", "s7 (TAG_NF lane) + 1 on row 0", vec![cellq(&t5, 0, 7, gq(&t5, 0, 7) + Val::ONE)], pv5.clone());
+    let mut pv = pv5.clone();
+    pv[0][5] += Val::ONE;
+    runq("m1q100 claimed NF + 1", "honest trace, public NF[0] + 1 (prover and verifier use the claimed values)", vec![t5.clone()], pv);
+    let mut pv = pv5.clone();
+    pv[0][0..5].copy_from_slice(&other5[0..5]);
+    runq("m1q100 foreign ROOT", "honest trace, public ROOT of another tree", vec![t5.clone()], pv);
+    let mut w5b = witness5(leaf, wseed);
+    w5b.nk[0] += Val::ONE;
+    let t5_alt = m1_trace5(&w5b);
+    runq("m1q100 other nk, claimed NF", "a consistent trace for nk' = nk + e0 under the original public values (NF and ROOT differ)", vec![t5_alt], pv5.clone());
+
+
+
     let mut run = |name: &str, what: &str, m2: bool, traces: Vec<RowMajorMatrix<Val>>, pvs: Vec<Vec<Val>>| {
         let (set, c) = if m2 { (&set2, &c2) } else { (&set1, &c1) };
         let t0 = Instant::now();
@@ -506,6 +578,65 @@ pub fn cmd_pvs(args: &[String]) {
         eprintln!("m2: proof under a VK whose preprocessed commitment used another setup seed: {}", if acc { "ACCEPTED" } else { "rejected" });
         rows.push(json!({"statement": "m2", "set": set.name, "case": "VK with another preprocessed setup seed (other commitment)", "accepted": acc}));
     }
+    // Q100 M1 (width 25): the same exhaustive public-value sweep on the 14-value statement
+    // (ROOT[5] NF[5] CTX[4]); ROOT/NF are AIR-bound (H/I constraints), CTX is transcript-bound.
+    {
+        let set = get_set("Z128");
+        let w5 = witness5(leaf, wseed);
+        let t5 = m1_trace5(&w5);
+        let airs5: Vec<TestAir> = vec![TestAir::M1Q100(M1Q100Air::new())];
+        let pv5: Vec<Vec<Val>> = vec![public_values5(&w5)];
+        let other5 = public_values5(&witness5(12345, 99));
+        let zk = set.zk as usize;
+        let degs = vec![LOG_N_HASH + zk];
+        let trefs: Vec<&_> = vec![&t5];
+        with_cfg!(&set, 11, SETUP_SEED, |config, setup_cfg| {
+            let pd = ProverData::from_airs_and_degrees(&setup_cfg, &airs5, &degs).expect("setup");
+            let proof = prove_batch(&config, &StarkInstance::new_multiple(&airs5, &trefs, &pv5), &pd).expect("prove");
+            let check = |pvs: &Vec<Vec<Val>>| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| verify_batch(&config, &airs5, &proof, pvs, &pd.common)))
+                    .map(|r| r.is_ok())
+                    .unwrap_or(false)
+            };
+            let honest = check(&pv5);
+            all &= honest;
+            let mut cases: Vec<(String, Vec<Vec<Val>>)> = Vec::new();
+            let names = ["ROOT", "NF", "CTX"];
+            for k in 0..14 {
+                let mut p = pv5.clone();
+                p[0][k] += Val::ONE;
+                cases.push((format!("{}[{}] + 1", names[k / 5], k % 5), p));
+            }
+            let mut p = pv5.clone();
+            p[0][0..5].copy_from_slice(&other5[0..5]);
+            cases.push(("foreign ROOT (another tree)".into(), p));
+            let mut p = pv5.clone();
+            p[0][5..10].copy_from_slice(&other5[5..10]);
+            cases.push(("foreign NF".into(), p));
+            let mut p = pv5.clone();
+            p[0][10..14].copy_from_slice(&other5[10..14]);
+            cases.push(("other CTX (changed outputs)".into(), p));
+            let mut p = pv5.clone();
+            p[0][0..5].reverse();
+            cases.push(("ROOT lanes reversed".into(), p));
+            let mut p = pv5.clone();
+            p[0].swap(0, 6);
+            cases.push(("ROOT[0] and NF[1] swapped".into(), p));
+            let mut rej = 0;
+            let total = cases.len();
+            for (name, p) in cases {
+                let acc = check(&p);
+                if acc {
+                    all = false;
+                    eprintln!("m1q100: UNEXPECTED ACCEPT with {name}");
+                }
+                rej += !acc as usize;
+                rows.push(json!({"statement": "m1q100", "set": set.name, "case": name, "accepted": acc}));
+            }
+            eprintln!("m1q100: honest accepted {honest}; wrong public values rejected {rej} / {total}");
+        });
+    }
+
     write_vector(&out, &json!({"cases": rows, "all_as_expected": all}));
     eprintln!("pvs: {}", if all { "ALL AS EXPECTED" } else { "FAILURES" });
     if !all {

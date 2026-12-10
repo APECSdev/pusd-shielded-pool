@@ -127,7 +127,7 @@ H40(x) = SHA256(0x00 ‖ x)[0..20] ‖ SHA256(0x01 ‖ x)[0..20]     // 40-B dig
 |---|---|---|---|
 | 1 | `prover/src/stmt.rs` | `perm12` + RC_12 + MDS-12 + `trunc5`/`cat12`/`pad*` + the new selftest | crate `Poseidon2Goldilocks<12>` |
 | 2 | `prover/src/stmt.rs` | `native`/`witness`/`public_values` on the 5-element hash (ROOT[5]‖NF[5]‖CTX[4]) | `native` round-trip vs the trace |
-| 3 | `prover/src/stmt.rs` + `airs.rs` | the M1 trace + AIR at width 25 / periodic 15 / 14 public values | witness check + Plonky3 `verify_batch` |
+| 3 | `prover/src/stmt.rs` + `airs.rs` | the M1 trace + AIR at width 25 / periodic 15 / 14 public values | **DONE (see q100-prover/README)**: trace==native + 0 violations at 76 constraints/row; mutate 25,600/25,600; forced: honest ACCEPTED end-to-end + 9/9 rejected; pvs 19/19 rejected |
 | 4 | `prover/src/cfg.rs` | the Q100 set (same FRI geometry, digest 40, the H40 hashers, TapH40, the DS challenger field) | vectors + `verify_batch` |
 | 5 | `prover/src/main.rs` + `wire.rs` | the ×2 emission (ds 0/1) + the widened wire format | round-trip decode |
 | 6 | `prover/vectors` | regenerate; run `params8.py --asbuilt` — **the λ re-measure gate** | the recorded table |

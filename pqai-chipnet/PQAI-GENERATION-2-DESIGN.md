@@ -242,7 +242,7 @@ process decision is checked against:
 1. **The Q100 parameter sweep** (params8.py driver; deliverable: the Q100 set + tables + the
    quantum computation draft) — everything downstream prices against it.
 2. **The soundness/extractability write-up** (rests on 1).
-3. **The Q100 implementation** (digest widening through AIR/wire/engine; the gates).
+3. **The Q100 implementation** (digest widening through AIR/wire/engine; the gates). **THE BUILD SPEC IS WRITTEN AND THE FIRST PROVER TRANCHE IS GREEN — see `PQAI-Q100-BUILD-SPEC.md` (this directory: the exact surfaces, constructions, code-touch list and per-step oracles) and `q100-prover/` (the mirrored working state). The spec records the security finding that forces the in-circuit widening: the LEAF-COLLISION DOUBLE-SPEND — a colliding witness pair spends one deposit twice (the nullifier set burns NF and NF′, not the leaf), so the leaf/node hash collision resistance is a direct theft binder. As of this commit: `perm12` (the official RC_12 + MDS, hand-lifted from the pinned p3-goldilocks) is PINNED 10,002/10,002 against `default_goldilocks_poseidon2_12()`; the Q100 hash family + the Witness5 layer (ROOT[5]‖NF[5]‖CTX[4] = 14 public values) are in; the full t-8 suite still passes.**
 4. **M1-N** (on the Q100 base; the calculator re-check at 2^12; the W N-insert branch).
 5. **The k=2 covenant rebuild** (independent of 1–4; can interleave).
 6. **The 8-tier chipnet fleet rehearsal** (the driver runs the full lifecycle per tier).

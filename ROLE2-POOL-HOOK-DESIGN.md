@@ -1,5 +1,15 @@
 # ROLE2-POOL-HOOK-DESIGN.md — putting the pool rules into the sound verifier's third role
 
+> **SHIPPED, THEN PORTED TO BLS12-381 (2026-12-06 → 12-08).** This design
+> (BN254-era) SHIPPED as the role-2 pools of 2026-11-24. On 2026-12-06 the
+> Ethereum Foundation published a security warning declaring BN254 insecure
+> against classical (non-quantum) attackers; the hook was then PORTED with the
+> whole stack to BLS12-381 (the role-2 generation, deployed 2026-12-08) and
+> extended to the multi-asset fee-in-proof generation (`bench-multi6/`,
+> deployed on mainnet 2026-12-12) — the design principles here carry over; the
+> curve and the wire constants did not. This document is kept as the design
+> record of the era it describes.
+
 **Status: IMPLEMENTED (WIP) 2026-11-24 — the hook exists and the acceptance suite passes 14/14
 under our own verifying key** (`wip-role2-hook/STATUS.md`): 3 acceptance controls (transfer pv=0,
 shield pv=250, unshield pv=400 — the unshield exercises the conditional payout branch) + 11

@@ -1,5 +1,9 @@
 # wip-role2-hook/REVIEW.md — the independent-review package (open item 4)
 
+> **HISTORICAL (the 2026-11-24 BN254-era build; 2026-12-06 curve advisory).**
+> Every deployed BN254 pool is superseded per the EF warning; this record
+> documents the era it describes.
+
 **Status: documentation + reproduction package. Not a gate. Not deployed.**
 
 USER CORRECTION (2026-11-24 PM): there is no independent-review option at this time and the

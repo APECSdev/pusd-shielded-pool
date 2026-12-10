@@ -2,6 +2,14 @@
 
 # Note Carrier (NP01) — on-chain encrypted-note delivery for the shielded pool
 
+> **HISTORICAL (BN254-era pools; 2026-12-06 curve advisory).** This design
+> note predates the role-2 and multi6 generations; its measured conclusion —
+> the Nostr mailbox as the note-delivery path for the 169/201-B carriers —
+> governed the pools it describes. The CURRENT generation's wire is the
+> 210-B multi6 carrier (`MULTI6-COVENANT-PORT-DESIGN.md`); every deployed
+> BN254 pool is superseded per the EF warning and none should receive value.
+
+
 Status: **design v1 + wallet-side implementation + §7.1 VM-eval EXECUTED**
 (`nito.cash` `apps/web/src/lib/pool/carrier.js`, unit-tested; §7.1 run on the
 `apecsdev` VirtualBox VM 2026-11-22 — see §7). The live chipnet cross-wallet

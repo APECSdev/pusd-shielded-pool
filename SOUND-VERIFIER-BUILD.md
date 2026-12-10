@@ -1,5 +1,15 @@
 # SOUND-VERIFIER-BUILD.md — the reviewed sound verifier, built under OUR verifying key
 
+> **SUPERSEDED BY THE BLS12-381 GENERATION (2026-12-06 → 12-08).** This is the
+> historical BN254 build record (the sound verifier under the BN254 VK). On
+> 2026-12-06 the Ethereum Foundation published a security warning declaring
+> BN254 insecure against classical (non-quantum) attackers; every deployed
+> BN254 pool is superseded and none should receive value. The CURRENT verifier
+> build is the BLS12-381 native-sound program (`bls12-381/verifier-build/`,
+> the role-2 generation deployed 2026-12-08; then the multi6 program,
+> `bench-multi6/`, deployed on mainnet 2026-12-12). This document is kept as
+> the build history.
+
 **Status: BUILD GATE PASSED (2026-11-24).** The reviewed `bch-groth16-bn254-sound-native`
 program has been regenerated from source under **this pool's** verifying key and passed every
 internal assertion of its own build, including acceptance of our real proof on the BCH-2026 VM

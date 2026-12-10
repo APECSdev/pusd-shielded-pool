@@ -2,6 +2,15 @@
 
 # Handoff — Groth16 Shielded Pool → HushYourMoney team
 
+> **SUPERSEDED BY THE BLS12-381 GENERATION (2026-12-06 → 12-08).** This is the
+> original 2026-10 BN254-era handoff (assimilated into the hushyourmoney
+> AGENTS record). On 2026-12-06 the Ethereum Foundation published a security
+> warning declaring BN254 insecure against classical (non-quantum) attackers;
+> every deployed BN254 pool is superseded and none should receive value. The
+> CURRENT record is the hushyourmoney AGENTS + the site research page + the
+> `bls12-381/` and `bench-multi6/` build records. This document is kept as the
+> historical record.
+
 **Audience:** the [HushYourMoney](https://hushyourmoney.com) team
 (`git@github.com:nyusternie/hushyourmoney.git`, Nuxt 3 privacy wallet —
 CashShuffle/`shuffle.cash`/`blender.cash` lineage). You are taking **ownership of

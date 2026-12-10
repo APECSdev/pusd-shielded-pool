@@ -1,5 +1,14 @@
 # Generalized CashToken Shielding — Why "One assetCategory", and the Path to "Any"
 
+> **PATH B IS NOW REAL (2026-12-12).** This design note's Path B — one
+> multi-asset pool — shipped as the multi6 generation (deployed on Bitcoin
+> Cash mainnet 2026-12-12, the full five-class matrix confirmed with real
+> PUSD). The design text below predates it and describes the BN254-era
+> sketches (the EF's 2026-12-06 warning ended BN254; the shipped multi6 runs
+> BLS12-381, 216,868 constraints — see `circuits/pool-multi6_bls12381.circom`,
+> `bench-multi6/`, and `MULTI6-COVENANT-PORT-DESIGN.md` for what actually
+> shipped). This document is kept as the design history.
+
 Status: design note. Grounded in `asset-pool.cash`, `circuits/pool.circom`,
 `CIRCUIT-DESIGN.md`, and `COVENANT-DESIGN.md`. This answers the recurring judge /
 reviewer question directly, then maps the two generalization paths.

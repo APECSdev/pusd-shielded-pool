@@ -1,5 +1,11 @@
 # wip-role2-hook — status
 
+> **HISTORICAL (the 2026-11-24 BN254-era role-2 build; 2026-12-06 curve
+> advisory).** Every deployed BN254 pool is superseded per the EF warning; the
+> hook design shipped here was ported to BLS12-381 (the role-2 pool, deployed
+> 2026-12-08) and extended to the multi-asset fee-in-proof generation
+> (mainnet 2026-12-12).
+
 **The role-2 pool hook WORKS: pool-test passes 14/14 under our own VK** — 3 acceptance
 controls (transfer pv=0, shield pv=250, unshield pv=400 — the unshield exercises the
 conditional payout branch) and 11 rejection classes, with the COMPLETE program (prologue,

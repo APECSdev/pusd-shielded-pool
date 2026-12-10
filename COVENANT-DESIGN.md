@@ -1,5 +1,16 @@
 # PUSD Shielded Pool — BCH Covenant Design
 
+> **SUPERSEDED BY THE BLS12-381 GENERATION (2026-12-06 → 12-08).** This
+> document describes the historical BN254-era covenant design. On 2026-12-06
+> the Ethereum Foundation published a security warning declaring BN254
+> insecure against classical (non-quantum) attackers; every deployed BN254
+> pool is superseded and none should receive value. In the CURRENT
+> generations the separate covenant is GONE ENTIRELY — the pool rules live as
+> a role-2 hook inside the one on-chain verifier program (see
+> `ROLE2-POOL-HOOK-DESIGN.md` for the design that shipped, then
+> `bench-multi6/` and `bls12-381/` for the BLS12-381 builds). This document
+> is kept as the build history.
+
 Status: covenant **BUILT + on-chain evaluation PASSING** (chipnet PoC), with the
 **actionHash binding ENFORCED** (Option F / 253-bit SHA256). Grounded in:
 - the **proven** `densless-msm` Groth16 verifier (PASS on BCH 2026 VM, 5 P2SH32

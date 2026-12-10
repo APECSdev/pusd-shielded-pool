@@ -1,5 +1,15 @@
 # pusd-shielded-pool — chipnet build & on-chain record
 
+> **SUPERSEDED BY THE BLS12-381 GENERATION (2026-12-06 → 12-08).** This is the
+> historical BN254 chipnet record (the Option B era). On 2026-12-06 the
+> Ethereum Foundation published a security warning declaring BN254 insecure
+> against classical (non-quantum) attackers; every deployed BN254 pool is
+> superseded and none should receive value. The CURRENT record is the
+> BLS12-381 generation: the role-2 pool (`bls12-381/`, chipnet + mainnet
+> 2026-12-08) and the multi-asset pool (`bench-multi6/`, chipnet + mainnet
+> 2026-12-12) — see the top-of-README banner. This document is kept as the
+> build history.
+
 > Detailed build + on-chain record. The **main project README** is at
 > [APECSdev/nito.cash](https://github.com/APECSdev/nito.cash).
 

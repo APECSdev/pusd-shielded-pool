@@ -1,5 +1,15 @@
 # PUSD Shielded Pool — BN254 Groth16 Circuit Design
 
+> **SUPERSEDED BY THE BLS12-381 GENERATION (2026-12-06 → 12-08).** This document
+> describes the historical BN254 circuit. On 2026-12-06 the Ethereum Foundation
+> published a security warning declaring BN254 insecure against classical
+> (non-quantum) attackers; every deployed BN254 pool is superseded and none
+> should receive value. The CURRENT circuits are `circuits/pool4_bls12381.circom`
+> (the role-2 generation, 247,128 constraints) and
+> `circuits/pool-multi6_bls12381.circom` (the multi-asset generation, 216,868
+> constraints, deployed on mainnet 2026-12-12) — see `bls12-381/README.md` and
+> the hushyourmoney research record. This document is kept as the build history.
+
 Status: SHIPPED on chipnet (Option B design, on-chain since block 329722).
 All on-chain verifier facts are grounded in
 `mr-zwets/zk-verifier-bench` @ af53fd2 + `mr-zwets/groth16_cashscript` @ 9b50d34

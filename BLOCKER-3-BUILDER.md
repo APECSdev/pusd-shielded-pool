@@ -1,5 +1,11 @@
 # Blocker 3 — the wallet-side covenant transaction builder: state + findings
 
+> **HISTORICAL (2026-11-22, the BN254-era builder record; 2026-12-06 curve
+> advisory).** Every deployed BN254 pool is superseded per the EF warning;
+> the current generation's builders are the BLS12-381 op tool
+> (`bls12-381/op-tooling/`) and the multi6 bench (`bench-multi6/`).
+
+
 **Status (2026-11-22): the builder is implemented and verified for everything the
 wallet controls. The one open item is runner-gated: the ALREADY-DEPLOYED pools'
 verifier-step witness algorithm is a bench worktree revision that is not in the

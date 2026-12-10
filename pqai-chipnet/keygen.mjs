@@ -1,0 +1,12 @@
+import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { binToHex, encodeCashAddress, hash160, instantiateSecp256k1 } from "@bitauth/libauth";
+const secp = await instantiateSecp256k1();
+const privateKey = new Uint8Array(randomBytes(32));
+const publicKey = secp.derivePublicKeyCompressed(privateKey);
+if (typeof publicKey === "string") throw new Error("pubkey: " + publicKey);
+const h160 = await hash160(publicKey);
+const enc = encodeCashAddress({ prefix: "bchtest", type: "p2pkh", payload: h160 });
+const address = typeof enc === "string" ? enc : enc?.address;
+writeFileSync("./pqai-ops-wallet.json", JSON.stringify({ purpose: "PQAI STARK Pool chipnet rehearsal ops wallet", address, privateKeyHex: binToHex(privateKey), publicKeyHex: binToHex(publicKey) }, null, 2) + "\n", { mode: 0o600 });
+console.log("address:", address);

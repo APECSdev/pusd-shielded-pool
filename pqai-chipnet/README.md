@@ -1,0 +1,118 @@
+# PQAI STARK Pool — the chipnet dress rehearsal (2026-12-13)
+
+The PQAI STARK Pool ("Post-Quantum AI" branding, per the owner's 2026-12-13 naming order; formally the
+post-quantum pool of the Track 8 STARK verifier + the Track 9b pool design, `DESIGN-T9.md`) ran its full
+dress rehearsal ON PUBLIC CHIPNET: genesis → 16 deposits → flush 1 → 16 deposits → flush 2 →
+withdrawal 1 (note@root0) → withdrawal 2 (note@root1). Every transaction was VM-evaluated
+consensus + standard before broadcast; every confirmation is merkle-verified against the block header;
+all fees ≥ 1 sat/B. The full record lives in `pqai-chipnet-state.json`; the two fresh M1 STARK proofs
+(the only chipnet-bound proofs in existence for this pool) in `pqai-proof-note{3,20}-root{0,1}.json`.
+
+## The pool (all on-chain, explorer-verifiable)
+
+| | |
+|---|---|
+| pool category | `0d179635bde95fa48c3e2634987064fa39813d0d4c066590f697581665085660` |
+| thread category | `00ccc7d8fb007ada9b2f1995203a16153707639c0dd8d00806daf879eaae418b` |
+| genesis (D + W born, no minting NFT) | `f382f41d9cfde05e7efb9b72e66aeb1cfa685f43ea667a04aa1f8cf519c8c9e5` @ block **368908** |
+| D-locking (P2SH32) | `aa202299d833c65b4ee79a8a…` |
+| W-locking (P2SH32) | `aa20ee567520d2269f0ea7c8…` |
+| R (the on-chain STARK verifier engine) | **118 B**, sha256 `defcf408f0120f18…` — a raw scriptPubKey ≤ 201 B ⇒ standard-relayable |
+| worker locking | `74539d76aa20b858998f…` (43 B P2S) |
+
+Explorer: `https://explorer.selene.cash/tx/<txid>?network=chipnet` (all probed 200).
+
+## The lifecycle (all CONFIRMED, merkle-verified)
+
+| step | txid | block | size | fee | notes |
+|---|---|---|---|---|---|
+| deposit round 0 (×16, chained) | `101f9757…` → `3869e569…` | **368911** | 733 B each | 2,000 each (2.7 sat/B) | D-covenant 5.8% op |
+| flush 1 (D+W+4 workers) | `aada77dd4c029c725b2a238d9e956be6321456209b415c55a75e42536aed0492` | **368913** | 42,113 B | 50,000 (1.19 sat/B) | root `57fc4121…` = the offline Poseidon2 tree; ring slot 0; workers 87.9/90.5/90.2/65.8% |
+| deposit round 1 (×16, chained) | tail `26036148…` | **368914** | 733 B each | 2,000 each | |
+| flush 2 | `d18c40d2c2d7acaa9f69e761122fbe903262341d124b0938ae8732602f759e01` | **368916** | 42,113 B | 50,000 (1.19 sat/B) | root `7a99ffde…` → ring slot 1 |
+| withdrawal 1 — note 3 @ root 0 | fund `3b7f5a95…` + tx0 `3e4ffb7fa92b27aa46d432fc53b64a7bec89f1ede9afebe4b933cd197ce140a3` + tx1 `e4677590498bf622bfb9a881c41b3f2950e069d69ee2aee35acec9f5fc205d6b` | **368921** | 91,229 + 41,673 B | 100,000 (1.10) + 48,000 (1.15 sat/B) | **a real M1 STARK proof (74,800 B) verified on chain**; QRY inputs ~90.9%; W (nullifier SMT insert) 35.2%; payout 65,000 sats public |
+| withdrawal 2 — note 20 @ root 1 | fund `3f817f7b…` + tx0 `d37f2ac6e3626276081c58802c342f88bb2e264efe83e17f4d69fec7c2205ee4` + tx1 `8ab37e5b0aadca45a68d905c1aa458595da747c7e291c468cc492cd573848e98` | **368925** | 91,229 + 41,705 B | 100,000 + 48,000 | second ring root; SMT now carries BOTH keys; W 33.8% |
+
+**Conservation, exact**: W holds 3,100,000 sats = 30 unspent notes × D (100,000) + the 100,000 float;
+D returned to its 100,000 float after each flush; the nullifier set holds exactly the 2 withdrawn keys;
+the ring holds exactly the 2 flushed roots (epoch 2).
+
+**The proving**: the Plonky3-based `pq-pool-prover` (built from `research/pq-pool/prover`, Plonky3 pinned
+at rev `0d803737…`) generates a fresh M1 statement per withdrawal — the explicit witness (nk, r, the 30
+Poseidon2 siblings) against the flushed root, with CTX = SHA-256 over tx1's outputs[1..] (the payout).
+42–51 s per proof on the apecsdev VM at `RAYON_NUM_THREADS=4` (the 2.5–5.6 s reference figures are from an
+unloaded host); verify 21 ms; the vector's public values (root, NF, CTX) were checked against the pool
+state before broadcast.
+
+## What this proves on a real network
+
+1. The whole stack (D/W covenants, the 4-worker flush with 41 Poseidon2-Goldilocks compressions computed
+   IN SCRIPT, the 118-B R engine, the 2-tx a′ withdrawal) deploys and runs under TODAY's standard relay
+   rules — no raised limits, no non-standard lockings, exactly as the regtest POLICY=1 run predicted.
+2. A post-quantum STARK proof (hash-only assumptions, NO trusted setup, NO ceremony) is generated for a
+   real chipnet statement and VERIFIED BY CONSENSUS on public chain.
+3. The nullifier SMT (the double-spend prevention) and the 16-slot root ring (the validity window) enforce
+   on real chain: two withdrawals against two different roots, each inserting its nullifier.
+
+## Chipnet deltas from the S4 regtest fixtures (all driver-side, zero reference-source edits)
+
+- **D = 100,000 sats** (regtest 1,000,000). The withdrawal fee floor forces the denomination: the payout
+  is D − PHI and tx fees must clear ~133 KB at ≥ 1 sat/B.
+- **HEAD_CARRIER = 90,000** (fixture 200,000; R checks no values) and **PHI = 35,000** (fixture 50,000):
+  empirical sizes are tx0 = 91,229 B (11 inputs) and tx1 = 41,673 B (6 inputs) ⇒ tx0 fee 100,000
+  (1.10 sat/B), tx1 fee 48,000 (1.15 sat/B), payout 65,000 sats.
+- All funding/anchor/carrier UTXOs lock to the ops wallet's P2PKH (signed) instead of the regtest
+  P2SH32(OP_1) anyone-spendable fixtures. The deposit's fund input keeps the P2PKH override post-build
+  (sign it AFTER the change-output override — the sighash covers the outputs).
+- Anchors: two SEPARATE wallet txs ⇒ two separate categories (a shared anchor would have given the
+  thread and the pool one category, keeping a live minting baton of the pool category — breaking L1).
+- Payouts land on the ops wallet's P2PKH (public, explorer-visible).
+
+## Landmines recorded (new this session)
+
+1. **The electrum scripthash is SINGLE sha256, reversed** — libauth's `hash256` is DOUBLE; using it
+   yields a valid-looking-but-wrong scripthash (0 UTXOs, silently).
+2. **Sign AFTER every output override** — the BCH sighash covers the outputs; overriding a locking after
+   signing invalidates the signature (NULLFAIL).
+3. **The P2PKH unlock is `0x41 ‖ sig(64) ‖ 0x41 ‖ 0x21 ‖ pubkey(33)`** — the push opcode LEADS (writing
+   `sig ‖ 0x41` produces a malformed OP_PUSHBYTES_65).
+4. **The electrum merkle fold hashes INTERNAL-order bytes** — reverse the display-hex txid and each
+   sibling before pairing; no final reversal; compare against the header's bytes 36..68.
+5. **The electrum socket idles out during long proves** (~50 s) — reconnect + retry per call.
+6. `secp.signMessageHashSchnorr` is an instance method in libauth 3.1.0-next.8, not a module export.
+
+## Standing honest record (unchanged from the research reports)
+
+The S5 relayer and S6 (M1-N multi-note withdrawals) are NOT built; simulation extractability is assumed,
+not proved; BATCHING-PROOF.md is internally reviewed only; denominations are FIXED (D per pool — no
+variable amounts, no shielded→shielded, no CashTokens on this pool); the anonymity set grows in
+16-deposit chunks; the honest quantum level is ~85-bit (128-bit classical soundness). Both reports
+self-label "research, not a leaderboard entry" — this rehearsal changes their deployment status, not
+their review status. **No trusted setup exists or is needed anywhere in this pool.**
+
+## Files
+
+- `chipnet-pqai.mjs` — the driver (phases: setup | genesis | deposits | flush | withdraw | status;
+  state-checkpointed, idempotent re-runs). Runs from `groth16_cashscript/research/pq-pool/chipnet/`
+  importing the reference modules verbatim.
+- `pqai-faucet-claim.mjs` — the chipnet.bch.ninja PoW faucet claimer (22 claims funded the rehearsal).
+- `keygen.mjs` — the ops wallet generator (the wallet itself: `.secrets/pqai-chipnet-ops.json`, mode 600,
+  never in the repo).
+- `pqai-chipnet-state.json` — the full pool state (categories, outpoints, notes with their lane secrets,
+  roots, keys, every txid).
+- `pqai-proof-note{3,20}-root{0,1}.json` — the two chipnet-bound M1 proofs (vk + proof + public values).
+
+## Reproduce
+
+```
+# on the apecsdev VM, from groth16_cashscript/research/pq-pool/chipnet/:
+~/bin/node chipnet-pqai.mjs --secrets pqai-ops-wallet.json --state pqai-chipnet-state.json setup
+~/bin/node chipnet-pqai.mjs ... genesis          # builds R from vector 0 + the fresh categories
+~/bin/node chipnet-pqai.mjs ... deposits          # ×2 rounds
+~/bin/node chipnet-pqai.mjs ... flush             # ×2
+~/bin/node chipnet-pqai.mjs ... withdraw --note 3  --root 0
+~/bin/node chipnet-pqai.mjs ... withdraw --note 20 --root 1
+```
+
+The prover: `cargo build --release` in `../prover` (Plonky3 git-pinned at `0d803737…`; the build fetched
+from GitHub this session — the `--offline` cache had been cleaned).

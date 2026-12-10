@@ -1,6 +1,6 @@
-# PQAI STARK Pool — the chipnet dress rehearsal (2026-12-13)
+# PQAI STARK Pool — the chipnet dress rehearsal (2026-12-10)
 
-The PQAI STARK Pool ("Post-Quantum AI" branding, per the owner's 2026-12-13 naming order; formally the
+The PQAI STARK Pool ("Post-Quantum AI" branding, per the owner's 2026-12-10 naming order; formally the
 post-quantum pool of the Track 8 STARK verifier + the Track 9b pool design, `DESIGN-T9.md`) ran its full
 dress rehearsal ON PUBLIC CHIPNET: genesis → 16 deposits → flush 1 → 16 deposits → flush 2 →
 withdrawal 1 (note@root0) → withdrawal 2 (note@root1). Every transaction was VM-evaluated

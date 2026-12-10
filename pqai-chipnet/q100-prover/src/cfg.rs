@@ -16,6 +16,9 @@ use std::cell::RefCell;
 use p3_challenger::{HashChallenger, SerializingChallenger64};
 use p3_commit::ExtensionMmcs;
 use p3_dft::Radix2DitParallel;
+use p3_field::PrimeField64;
+use p3_field::PrimeCharacteristicRing;
+use p3_field::RawDataSerializable;
 use p3_field::extension::CubicTrinomialExtensionField;
 use p3_fri::{HidingFriPcs, TwoAdicFriPcs};
 use p3_goldilocks::Goldilocks;
@@ -60,6 +63,51 @@ impl CryptographicHasher<u8, [u8; 32]> for TapSha256 {
     }
 }
 
+/// H40 — the 320-bit SHA-256 composite of the Q100 configuration (Q100-BUILD-SPEC §2):
+///     H40(x) = SHA256(0x00 ‖ x)[0..20] ‖ SHA256(0x01 ‖ x)[0..20]
+/// Two domain-separated SHA-256 images, truncated 20+20: 320 pseudo-random bits →
+/// classical collision 2^160, BHT ≈ 2^106.67 — the same random-function assumption BHT
+/// on plain SHA-256 makes. Used for the Merkle leaf hash, the Merkle node hash
+/// (left ‖ right = 80-B preimage) and — as TapH40 — the Fiat–Shamir transcript.
+#[derive(Copy, Clone, Debug, Default)]
+pub struct H40;
+
+impl CryptographicHasher<u8, [u8; 40]> for H40 {
+    fn hash_iter<I>(&self, input: I) -> [u8; 40]
+    where
+        I: IntoIterator<Item = u8>,
+    {
+        let bytes: Vec<u8> = input.into_iter().collect();
+        let mut out = [0u8; 40];
+        let d0 = Sha256.hash_iter(core::iter::once(0u8).chain(bytes.iter().copied()));
+        out[0..20].copy_from_slice(&d0[0..20]);
+        let d1 = Sha256.hash_iter(core::iter::once(1u8).chain(bytes.iter().copied()));
+        out[20..40].copy_from_slice(&d1[0..20]);
+        out
+    }
+}
+
+/// TapH40 — H40 that records every input it hashes on this thread while a tap is active.
+/// The transcript-log surface the R engine replays: the engine must reproduce both SHA-256
+/// images per absorb (0x00- and 0x01-prefixed).
+#[derive(Copy, Clone, Debug, Default)]
+pub struct TapH40;
+
+impl CryptographicHasher<u8, [u8; 40]> for TapH40 {
+    fn hash_iter<I>(&self, input: I) -> [u8; 40]
+    where
+        I: IntoIterator<Item = u8>,
+    {
+        let bytes: Vec<u8> = input.into_iter().collect();
+        TAP.with(|t| {
+            if let Some(v) = t.borrow_mut().as_mut() {
+                v.push(bytes.clone());
+            }
+        });
+        H40.hash_iter(bytes)
+    }
+}
+
 pub type FieldHash = SerializingHasher<Sha256>;
 pub type Compress = CompressionFunctionFromHasher<Sha256, 2, 32>;
 pub type Challenger = SerializingChallenger64<Val, HashChallenger<u8, TapSha256, 32>>;
@@ -74,6 +122,65 @@ pub type HValMmcs<const S: usize> = MerkleTreeHidingMmcs<Val, u8, FieldHash, Com
 pub type HPcs<const S: usize> =
     HidingFriPcs<Val, Dft, HValMmcs<S>, ExtensionMmcs<Val, EF, HValMmcs<S>>, StdRng>;
 pub type HCfg<const S: usize> = StarkConfig<HPcs<S>, EF, Challenger>;
+
+// The Q100 (digest-40) family. REPRESENTATION NOTE: plain serde implements arrays only up to
+// length 32 (measured on the lockfile's own serde 1.0.229 — [u8;40] has no Serialize), and the
+// pinned p3's Mmcs trait requires Digest: Serialize + Deserialize, so the 40-B composite digest
+// is carried as FIVE u64 LANES — [u64; 5] — the same 40 bytes in the serde-representable form.
+// Every hashed preimage is byte-identical to the spec: the leaf preimage is the row's
+// F::into_byte_stream (the exact SerializingHasher serialization), the node preimage is the
+// 80-B left‖right, and the output is the same H40 composite split into lanes.
+fn lanes40(d: [u8; 40]) -> [u64; 5] {
+    let mut out = [0u64; 5];
+    for (i, lane) in out.iter_mut().enumerate() {
+        let mut b = [0u8; 8];
+        b.copy_from_slice(&d[i * 8..(i + 1) * 8]);
+        *lane = u64::from_le_bytes(b);
+    }
+    out
+}
+
+/// The Q100 leaf hash: a row of field elements -> the canonical byte stream -> H40 -> lanes.
+#[derive(Copy, Clone, Debug, Default)]
+pub struct LeafH40;
+
+impl CryptographicHasher<Val, [u64; 5]> for LeafH40 {
+    fn hash_iter<I>(&self, input: I) -> [u64; 5]
+    where
+        I: IntoIterator<Item = Val>,
+    {
+        lanes40(H40.hash_iter(<Val as p3_field::RawDataSerializable>::into_byte_stream(input)))
+    }
+}
+
+/// The Q100 node hash: [u64; 5] sibling digests -> 80 LE bytes -> H40 -> lanes.
+#[derive(Copy, Clone, Debug, Default)]
+pub struct NodeH40;
+
+impl CryptographicHasher<u64, [u64; 5]> for NodeH40 {
+    fn hash_iter<I>(&self, input: I) -> [u64; 5]
+    where
+        I: IntoIterator<Item = u64>,
+    {
+        let mut bytes = Vec::new();
+        for v in input {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        lanes40(H40.hash_iter(bytes))
+    }
+}
+
+pub type Compress40 = CompressionFunctionFromHasher<NodeH40, 2, 5>;
+pub type Challenger40 = SerializingChallenger64<Val, HashChallenger<u8, TapH40, 40>>;
+
+pub type ValMmcs40 = MerkleTreeMmcs<Val, u64, LeafH40, Compress40, 2, 5>;
+pub type Pcs40 = TwoAdicFriPcs<Val, Dft, ValMmcs40, ExtensionMmcs<Val, EF, ValMmcs40>>;
+pub type Cfg40 = StarkConfig<Pcs40, EF, Challenger40>;
+
+pub type HValMmcs40<const S: usize> = MerkleTreeHidingMmcs<Val, u64, LeafH40, Compress40, StdRng, 2, 5, S>;
+pub type HPcs40<const S: usize> =
+    HidingFriPcs<Val, Dft, HValMmcs40<S>, ExtensionMmcs<Val, EF, HValMmcs40<S>>, StdRng>;
+pub type HCfg40<const S: usize> = StarkConfig<HPcs40<S>, EF, Challenger40>;
 
 /// One parameter set. Everything here is verifying-key data.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -96,12 +203,29 @@ pub struct Params {
     pub salt: usize,
     /// Merkle cap height requested from the MMCS (the effective height can be lower, see FORMAT.md)
     pub cap_height: usize,
-    /// Merkle digest bytes (always 32 here)
+    /// Merkle digest bytes (32 = the deployed t-8 sets; 40 = the Q100 composite)
     pub digest: usize,
+    /// Domain-separation element of the Q100 ×2 parallel repetition (proof A: 0, proof B: 1);
+    /// absorbed into the challenger's initial buffer before everything else. Not VK data for
+    /// any single proof — the PAIR is the product.
+    #[serde(default)]
+    pub ds: u64,
 }
 
 pub fn challenger() -> Challenger {
     Challenger::from_hasher(vec![], TapSha256)
+}
+
+/// The Q100 challenger. The domain-separation element of the ×2 parallel repetition is
+/// absorbed FIRST: it seeds the HashChallenger's input buffer, so the very first transcript
+/// hash carries it — observed before the shape bindings, the commitments, and the 14 public
+/// values. The DS is never an AIR public value (the statement is identical for both proofs
+/// of a pair); 8-byte LE, the same serialization a field element observes as.
+pub fn challenger40(ds: u64) -> Challenger40 {
+    SerializingChallenger64::new(HashChallenger::new(
+        Val::from_u64(ds).to_unique_u64().to_le_bytes().to_vec(),
+        TapH40,
+    ))
 }
 
 fn fri_params<M>(s: &Params, mmcs: M) -> p3_fri::FriParameters<M> {
@@ -152,6 +276,40 @@ pub fn make_hcfg<const S: usize>(s: &Params, seed: u64) -> HCfg<S> {
         .with_lookup_proof_of_work_bits(s.lookup_pow_bits)
 }
 
+pub fn make_cfg40(s: &Params) -> Cfg40 {
+    assert!(!s.zk && s.ext == D && s.digest == 40);
+    let val_mmcs = ValMmcs40::new(LeafH40, Compress40::new(NodeH40), s.cap_height);
+    let ch_mmcs = ExtensionMmcs::<Val, EF, ValMmcs40>::new(val_mmcs.clone());
+    let pcs = Pcs40::new(Dft::default(), val_mmcs, fri_params(s, ch_mmcs));
+    Cfg40::new(pcs, challenger40(s.ds))
+        .with_ood_proof_of_work_bits(s.ood_pow_bits)
+        .with_lookup_proof_of_work_bits(s.lookup_pow_bits)
+}
+
+/// Same as `make_hcfg`, on the digest-40 family. The `ds` field seeds the challenger.
+pub fn make_hcfg40<const S: usize>(s: &Params, seed: u64) -> HCfg40<S> {
+    use rand::SeedableRng;
+    assert!(s.zk && s.ext == D && s.digest == 40);
+    assert_eq!(s.salt, S);
+    let val_mmcs = HValMmcs40::<S>::new(
+        LeafH40,
+        Compress40::new(NodeH40),
+        s.cap_height,
+        StdRng::seed_from_u64(seed ^ 0x5a5a_0001),
+    );
+    let ch_mmcs = ExtensionMmcs::<Val, EF, HValMmcs40<S>>::new(val_mmcs.clone());
+    let pcs = HPcs40::<S>::new(
+        Dft::default(),
+        val_mmcs,
+        fri_params(s, ch_mmcs),
+        s.num_random_codewords,
+        StdRng::seed_from_u64(seed ^ 0x5a5a_0002),
+    );
+    HCfg40::<S>::new(pcs, challenger40(s.ds))
+        .with_ood_proof_of_work_bits(s.ood_pow_bits)
+        .with_lookup_proof_of_work_bits(s.lookup_pow_bits)
+}
+
 fn mk(name: &str) -> Params {
     Params {
         name: name.into(),
@@ -170,6 +328,7 @@ fn mk(name: &str) -> Params {
         salt: 4,
         cap_height: 0,
         digest: 32,
+        ds: 0,
     }
 }
 
@@ -200,8 +359,29 @@ pub fn all_sets() -> Vec<Params> {
         salt: 2,
         cap_height: 0,
         digest: 32,
+        ds: 0,
     };
-    vec![pt, ptz, z("Z128", 8), z("Z128g", 5)]
+    // Q128: the Q100 set — the SAME FRI geometry as Z128, digest 40 (the H40 composite).
+    let q = |name: &str, lf: usize| Params {
+        name: name.into(),
+        ext: D,
+        log_blowup: 9,
+        log_final_poly_len: lf,
+        max_log_arity: 3,
+        num_queries: 24,
+        batch_pow_bits: 20,
+        commit_pow_bits: 2,
+        query_pow_bits: 24,
+        ood_pow_bits: 0,
+        lookup_pow_bits: 0,
+        zk: true,
+        num_random_codewords: 3,
+        salt: 2,
+        cap_height: 0,
+        digest: 40,
+        ds: 0,
+    };
+    vec![pt, ptz, z("Z128", 8), z("Z128g", 5), q("Q128", 8)]
 }
 
 /// `NAME[+k=v...]`, e.g. `Z128+cap=5`, `Z128+zk=0`, `PT+q=4`.
@@ -228,6 +408,7 @@ pub fn get_set(name: &str) -> Params {
             "rc" => s.num_random_codewords = v,
             "salt" => s.salt = v,
             "cap" => s.cap_height = v,
+            "ds" => s.ds = v as u64,
             _ => panic!("unknown override {k}"),
         }
     }

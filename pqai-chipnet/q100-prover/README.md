@@ -5,7 +5,7 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
 `0d803737`). The blueprint is `../PQAI-Q100-BUILD-SPEC.md`; the verdict motivating it is
 `../PQAI-SOUNDNESS-AND-EXTRACTABILITY.md` §4.3.
 
-## State at this commit (build-spec steps 1–3 DONE: the permutation, the hash family, the witness layer, and THE M1 AIR)
+## State at this commit (build-spec steps 1–4 DONE: the permutation, the hash family, THE M1 AIR, and the Q128 configuration)
 
 - **`stmt.rs`**: the width-12 machinery is IN and PINNED —
   `perm12` (RC_12 + the M4 three-block M_E + diag12+J M_I, hand-lifted from
@@ -31,8 +31,33 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
   all 9 targeted mutations (sbox/state/sibling/bit=2/z/IV/claimed-NF/foreign-ROOT/other-nk)
   REJECTED; (4) `pvs` — **19/19 wrong public-value cases rejected** (every ROOT/NF/CTX cell +1,
   foreign ROOT/NF/CTX, lane reversals, swaps). The t-8 suite is fully intact alongside.
-- **`cfg.rs`**: UNCHANGED so far (the Q100 set, the H40 composite hashers, TapH40 and
-  the DS challenger field are the next cfg tranche — build-spec step 4).
+- **`cfg.rs` — the Q128 configuration (step 4) — IN AND GATED**: `H40` (the 320-bit
+  composite `SHA256(0x00‖x)[0..20]‖SHA256(0x01‖x)[0..20]`), `TapH40` (the same + the
+  transcript-log tap the R engine replays), the **`[u64; 5]` lane digest representation** —
+  THE STEP-4 DISCOVERY: plain serde implements arrays only to length 32 (measured on the
+  lockfile's own serde 1.0.229), and the pinned p3's `Mmcs` trait requires
+  `Digest: Serialize + Deserialize`, so the 40-B composite digest is carried as FIVE u64
+  LANES — the same 40 bytes in the serde-representable form, with every hashed preimage
+  byte-identical to the spec (`LeafH40` = the row's `RawDataSerializable::into_byte_stream`
+  -> H40 -> lanes; `NodeH40` = the 80-B left‖right -> H40 -> lanes; the salt stays 2 field
+  elements per leaf, exactly the t-8 semantics). `Challenger40` = TapH40 with the **DS field**
+  seeding the HashChallenger's initial buffer (8-byte LE, observed before the shape bindings,
+  the commitments, and the 14 public values). The `Q128` set (the Z128 geometry, digest 40,
+  `ds` overridable: `Q128+ds=1`) + `make_cfg40`/`make_hcfg40` + the `with_cfg!` digest
+  dispatch — the type system is itself an oracle: a Q128 proof cannot even be type-checked
+  against a Z128 verifier. **`s2 qcfg` — THE STEP-4 GATE — ALL AS EXPECTED**: control ds=0
+  prove+verify ACCEPTED (~99.6 s), control ds=1 ACCEPTED (~84.7 s), the tap oracle (the
+  first transcript absorb = 352 B beginning with the 8-LE DS bytes; 15 buffers / 19,640 B
+  total — the R-engine replay surface), the DS cross-checks BOTH directions (a ds=0 proof
+  REJECTED by the ds=1 verifier and vice versa — the ×2 repetition's transcript divergence),
+  and 4 mutation spot-checks under Q128 REJECTED (sbox, state, claimed NF+1, foreign ROOT).
+  Honest cost note: the lane hashers run the trait-default single-lane path (p3_sha256's
+  batching is not inherited) — Q128 proves ~85–100 s on the VM vs the Z128 class; an
+  optimization tranche only if the wallet path needs it. **The t-8 regression battery is
+  fully green after the surgery** (selftest ALL PASS, mutate ALL CAUGHT, forced ALL
+  REJECTED with controls accepted, pvs ALL AS EXPECTED).
+- The wire/vectors tranche (step 5+) inherits the lane representation: digests serialize as
+  5 u64 lanes, not 40-B byte strings — the wire format and the R engine parse lanes.
 - Build: `cargo build --release` green on the VM. The s2.rs harness extensions: the Q100
   blocks in cmd_selftest/cmd_mutate/cmd_forced/cmd_pvs (the forced block sits before the
   `run` closure — two closures cannot both capture all/rows; an intermediate file-corruption

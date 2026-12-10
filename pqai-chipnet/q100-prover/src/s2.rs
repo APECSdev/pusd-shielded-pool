@@ -702,3 +702,113 @@ pub fn cmd_witness(args: &[String]) {
             "tag_nf": format!("{TAG_NF:#x}"), "periodic_columns": periodic_columns().iter().map(|c| vs(c)).collect::<Vec<_>>()}),
     );
 }
+
+/// `s2 qcfg --out F` — the Q100 configuration gate (Q100-BUILD-SPEC step 4): the Q128 set (the
+/// same FRI geometry as Z128, digest 40 — the H40 composite for the Merkle nodes and the
+/// transcript, the DS field absorbed first). Everything runs IN MEMORY: the p3b-v1 wire layer
+/// and the vectors need serde for [u8; 40], which plain serde does not implement (its array
+/// impls stop at 32 — measured; serde 1.0.229, the lockfile's own version, rejects [u8;40]),
+/// so the wire/vectors tranche (step 5+) owns that decision. The Rust type system is itself
+/// part of the oracle: a Q128 proof cannot even be type-checked against a Z128 verifier.
+pub fn cmd_qcfg(args: &[String]) {
+    let out = arg(args, "--out").expect("--out");
+    let leaf = 1 << 20;
+    let wseed = 0x7100_5eed_0000_0003u64;
+    let set0 = get_set("Q128");
+    let set1 = get_set("Q128+ds=1");
+    assert_eq!((set0.zk, set0.salt, set0.digest), (true, 2, 40), "qcfg is the Q128 gate");
+    let w5 = witness5(leaf, wseed);
+    let t5 = m1_trace5(&w5);
+    let pv5: Vec<Vec<Val>> = vec![public_values5(&w5)];
+    let other5 = public_values5(&witness5(12345, 99));
+    let airs: Vec<TestAir> = vec![TestAir::M1Q100(M1Q100Air::new())];
+    let degs = vec![LOG_N_HASH + set0.zk as usize];
+    let trefs: Vec<&_> = vec![&t5];
+    let inst = StarkInstance::new_multiple(&airs, &trefs, &pv5);
+
+    let cfg0 = make_hcfg40::<2>(&set0, 7);
+    let setup0 = make_hcfg40::<2>(&set0, SETUP_SEED);
+    let cfg1 = make_hcfg40::<2>(&set1, 7);
+    let setup1 = make_hcfg40::<2>(&set1, SETUP_SEED);
+    let pd0 = ProverData::from_airs_and_degrees(&setup0, &airs, &degs).expect("setup ds=0");
+    let pd1 = ProverData::from_airs_and_degrees(&setup1, &airs, &degs).expect("setup ds=1");
+
+    let mut rows: Vec<Value> = Vec::new();
+    let mut all = true;
+    let mut push = |name: &str, what: &str, ok: bool, extra: Value| {
+        all &= ok;
+        eprintln!("{name}: {}", if ok { "ok" } else { "UNEXPECTED" });
+        rows.push(json!({"case": name, "what": what, "ok": ok, "extra": extra}));
+    };
+
+    // control ds=0, with the tap running: the first TapH40 input must begin with the
+    // 8-byte LE DS element — observed before the shape bindings and the public values.
+    tap_start();
+    let t0 = Instant::now();
+    let proof0 = prove_batch(&cfg0, &inst, &pd0).expect("prove ds=0");
+    let ms0 = t0.elapsed().as_millis();
+    let tap0 = tap_take();
+    let verify = |cfg: &HCfg40<2>, proof: &p3_batch_stark::BatchProof<HCfg40<2>>, pvs: &Vec<Vec<Val>>, pd: &ProverData<HCfg40<2>>| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| verify_batch(cfg, &airs, proof, pvs, &pd.common)))
+            .map(|r| r.is_ok())
+            .unwrap_or(false)
+    };
+    push("control ds=0: prove + verify", "the honest M1Q100 statement under Q128 (H40 nodes, TapH40 transcript)", verify(&cfg0, &proof0, &pv5, &pd0),
+        json!({"prove_ms": ms0, "set": set0.name}));
+
+    let ds_le: Vec<u8> = 0u64.to_le_bytes().to_vec();
+    let first_ok = !tap0.is_empty() && tap0[0].len() >= 8 && tap0[0][0..8] == ds_le[..];
+    let tap_bytes: usize = tap0.iter().map(|b| b.len()).sum();
+    push("tap: first transcript absorb starts with the DS bytes", "the TapH40 log: the first hashed buffer must begin with the 8-byte LE ds element (before the shape bindings, commitments, and public values)", first_ok,
+        json!({"buffers": tap0.len(), "bytes": tap_bytes, "first_len": tap0.first().map(|b| b.len()).unwrap_or(0),
+                "first_head_hex": tap0.first().map(|b| b.iter().map(|x| format!("{x:02x}")).take(16).collect::<String>()).unwrap_or_default()}));
+
+    // the DS oracle: the same proof under the ds=1 verifier must reject; an honest ds=1
+    // proof must verify under ds=1 and reject under ds=0.
+    push("ds cross-check: ds=0 proof vs the ds=1 verifier", "the two transcripts diverge at the first hash; every downstream challenge differs", !verify(&cfg1, &proof0, &pv5, &pd1), json!({}));
+    let t1 = Instant::now();
+    let proof1 = prove_batch(&cfg1, &inst, &pd1).expect("prove ds=1");
+    let ms1 = t1.elapsed().as_millis();
+    push("control ds=1: prove + verify", "the honest statement under Q128+ds=1", verify(&cfg1, &proof1, &pv5, &pd1), json!({"prove_ms": ms1}));
+    push("ds cross-check: ds=1 proof vs the ds=0 verifier", "the reverse direction", !verify(&cfg0, &proof1, &pv5, &pd0), json!({}));
+
+    // mutation spot-checks under Q128 (the full battery ran under Z128 in `forced`): the
+    // four classes that exercise the sbox, the state, the public claims, and the root.
+    let cell = |r: usize, c: usize, v: Val| {
+        let mut t = t5.clone();
+        let w = t.width();
+        t.values[r * w + c] = v;
+        t
+    };
+    let g = |t: &RowMajorMatrix<Val>, r: usize, c: usize| t.values[r * t.width() + c];
+    let mut prove_case = |name: &str, what: &str, trace: RowMajorMatrix<Val>, pvs: Vec<Vec<Val>>| {
+        let irefs: Vec<&_> = vec![&trace];
+        let i2 = StarkInstance::new_multiple(&airs, &irefs, &pvs);
+        let ok = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| prove_batch(&cfg0, &i2, &pd0))) {
+            Err(_) => true, // a prover panic is a reject
+            Ok(Err(_)) => true,
+            Ok(Ok(mutated)) => !verify(&cfg0, &mutated, &pvs, &pd0),
+        };
+        push(name, what, ok, json!({}));
+    };
+    prove_case("m1q100 sbox cell (Q128)", "u0 + 1 on row 1", cell(1, 12, g(&t5, 1, 12) + Val::ONE), pv5.clone());
+    prove_case("m1q100 state cell (Q128)", "s3 + 1 on row 300", cell(300, 3, g(&t5, 300, 3) + Val::ONE), pv5.clone());
+    let mut pv = pv5.clone();
+    pv[0][5] += Val::ONE;
+    prove_case("m1q100 claimed NF + 1 (Q128)", "honest trace, NF[0] + 1", t5.clone(), pv);
+    let mut pv = pv5.clone();
+    pv[0][0..5].copy_from_slice(&other5[0..5]);
+    prove_case("m1q100 foreign ROOT (Q128)", "honest trace, another tree's ROOT", t5.clone(), pv);
+
+    write_vector(&out, &json!({
+        "case": "qcfg", "set": set0.name, "geometry": {"log_blowup": set0.log_blowup,
+        "log_final_poly_len": set0.log_final_poly_len, "num_queries": set0.num_queries,
+        "zk": set0.zk, "salt": set0.salt, "digest": set0.digest},
+        "rows": rows, "all_as_expected": all,
+        "note": "the wire/vectors tranche (step 5+) needs serde for [u8;40], which plain serde does not implement (measured on serde 1.0.229); this gate runs prove+verify in memory"
+    }));
+    eprintln!("qcfg: {}", if all { "ALL AS EXPECTED" } else { "FAILURES" });
+    if !all {
+        std::process::exit(1);
+    }
+}

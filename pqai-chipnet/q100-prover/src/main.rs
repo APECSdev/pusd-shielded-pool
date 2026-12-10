@@ -42,12 +42,17 @@ fn arg(args: &[String], k: &str) -> Option<String> {
 }
 
 macro_rules! with_cfg {
+    // The digest is part of the dispatch: the 32-B (t-8) and 40-B (Q100) families are distinct
+    // type families, so a proof of one can never even be handed to a verifier of the other.
     ($set:expr, $seed:expr, |$c:ident| $body:expr) => {{
         let set: &Params = $set;
-        match (set.zk, set.salt) {
-            (false, _) => { let $c = make_cfg(set); $body }
-            (true, 2) => { let $c = make_hcfg::<2>(set, $seed); $body }
-            (true, 4) => { let $c = make_hcfg::<4>(set, $seed); $body }
+        match (set.zk, set.salt, set.digest) {
+            (false, _, 32) => { let $c = make_cfg(set); $body }
+            (false, _, 40) => { let $c = make_cfg40(set); $body }
+            (true, 2, 32) => { let $c = make_hcfg::<2>(set, $seed); $body }
+            (true, 2, 40) => { let $c = make_hcfg40::<2>(set, $seed); $body }
+            (true, 4, 32) => { let $c = make_hcfg::<4>(set, $seed); $body }
+            (true, 4, 40) => { let $c = make_hcfg40::<4>(set, $seed); $body }
             _ => panic!("zk salt must be 2 or 4"),
         }
     }};
@@ -55,10 +60,13 @@ macro_rules! with_cfg {
     // the preprocessed commitment's salts come from `$setup_seed`)
     ($set:expr, $seed:expr, $setup_seed:expr, |$c:ident, $s:ident| $body:expr) => {{
         let set: &Params = $set;
-        match (set.zk, set.salt) {
-            (false, _) => { let $c = make_cfg(set); let $s = make_cfg(set); $body }
-            (true, 2) => { let $c = make_hcfg::<2>(set, $seed); let $s = make_hcfg::<2>(set, $setup_seed); $body }
-            (true, 4) => { let $c = make_hcfg::<4>(set, $seed); let $s = make_hcfg::<4>(set, $setup_seed); $body }
+        match (set.zk, set.salt, set.digest) {
+            (false, _, 32) => { let $c = make_cfg(set); let $s = make_cfg(set); $body }
+            (false, _, 40) => { let $c = make_cfg40(set); let $s = make_cfg40(set); $body }
+            (true, 2, 32) => { let $c = make_hcfg::<2>(set, $seed); let $s = make_hcfg::<2>(set, $setup_seed); $body }
+            (true, 2, 40) => { let $c = make_hcfg40::<2>(set, $seed); let $s = make_hcfg40::<2>(set, $setup_seed); $body }
+            (true, 4, 32) => { let $c = make_hcfg::<4>(set, $seed); let $s = make_hcfg::<4>(set, $setup_seed); $body }
+            (true, 4, 40) => { let $c = make_hcfg40::<4>(set, $seed); let $s = make_hcfg40::<4>(set, $setup_seed); $body }
             _ => panic!("zk salt must be 2 or 4"),
         }
     }};
@@ -542,6 +550,7 @@ fn main() {
             Some("mutate") => s2::cmd_mutate(&args[3..]),
             Some("forced") => s2::cmd_forced(&args[3..]),
             Some("pvs") => s2::cmd_pvs(&args[3..]),
+            Some("qcfg") => s2::cmd_qcfg(&args[3..]),
             Some("batch") => s2::cmd_batch(&args[3..]),
             Some("witness") => s2::cmd_witness(&args[3..]),
             _ => {

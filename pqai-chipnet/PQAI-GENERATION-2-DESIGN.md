@@ -131,10 +131,16 @@ values (ROOT[4]‖NF[4]‖CTX[4]).
 
 ## 3. The tier fleet — 8 pools × k=2
 
-- **Tiers (proposal, chipnet values; mainnet = the owner's final call)**: 10,000 · 25,000 ·
-  50,000 · 100,000 · 250,000 · 500,000 · 1,000,000 · 2,500,000 sats (the 1–2.5–5 banknote
-  ladder; ≈ $0.19–$46.50 at BCH $186). Larger amounts compose across tiers (the CashFusion
-  pattern); a future 9th/10th tier extends the ladder without touching anything below.
+- **Tiers (the owner's correction, 2026-12-10 — the 1–2.5–5 ladder REJECTED)**: **10x per
+  tier, the CashShuffle schedule; the top tier is capped at 1,000,000,000 sats = 10 BCH**
+  (≈ $2,500 at the owner's pricing); **any larger value is sent in multiple transactions.**
+  The ladder: **100,000 · 1,000,000 · 10,000,000 · 100,000,000 · 1,000,000,000 sats**
+  (= 0.001 · 0.01 · 0.1 · 1 · 10 BCH — the CashShuffle range, FIVE tiers at 10x steps).
+  Optional 6th tier DOWNWARD: 10,000 sats ($0.025) — flagged, not recommended: at k=2 the
+  per-deposit overhead (~13,200 sats ≈ $0.033 for the deposit tx + the flush share) would
+  eat ~132% of a 10k note and ~13% of a 100k note (vs 1.3% at 1M) — the 100k floor is the
+  fee-healthy bottom. The fleet count moves 8 → 5 (the schedule implies the count). Amounts
+  compose across tiers (the CashFusion pattern) and the cap rule handles everything above.
 - **k=2 (4-deposit flush chunks)**: deposits withdrawable after 4 same-tier deposits; flush
   fee ≈ 12,500 sats/deposit (~$0.023); flush tx ≈ 37 KB; anonymity granularity 4. The k=2
   rebuild = the D/W covenant re-parameterization (K_LOG, the worker CUTS split, the flush blob)

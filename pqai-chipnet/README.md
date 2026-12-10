@@ -81,14 +81,25 @@ state before broadcast.
 5. **The electrum socket idles out during long proves** (~50 s) — reconnect + retry per call.
 6. `secp.signMessageHashSchnorr` is an instance method in libauth 3.1.0-next.8, not a module export.
 
-## Standing honest record (unchanged from the research reports)
+## Standing honest record (updated 2026-12-10, the generation-2 directives)
 
-The S5 relayer and S6 (M1-N multi-note withdrawals) are NOT built; simulation extractability is assumed,
-not proved; BATCHING-PROOF.md is internally reviewed only; denominations are FIXED (D per pool — no
-variable amounts, no shielded→shielded, no CashTokens on this pool); the anonymity set grows in
-16-deposit chunks; the honest quantum level is ~85-bit (128-bit classical soundness). Both reports
-self-label "research, not a leaderboard entry" — this rehearsal changes their deployment status, not
-their review status. **No trusted setup exists or is needed anywhere in this pool.**
+NOT built (unchanged facts): simulation extractability is assumed, not proved; BATCHING-PROOF.md is
+internally reviewed only; denominations are FIXED; the anonymity set grows in flush-sized chunks; the
+honest quantum level as PUBLISHED is the ~85-bit BHT collision ceiling (128-bit classical) — with the
+SPEC §4.5 indicative IOP-halving suggesting the working quantum level may be nearer ~64, which the
+generation-2 write-up will compute exactly. Both reports self-label "research, not a leaderboard
+entry" — the rehearsal changes their deployment status, not their review status. **No trusted setup
+exists or is needed anywhere in this pool.**
+
+THE GENERATION-2 PROGRAM (the owner's GOs, 2026-12-10 — see `PQAI-GENERATION-2-DESIGN.md`, the design
+contract, and the Q100 sweep committed with it): the S5 relayer is **CUT** (a wallet integration is
+the eventual path — not owed); **S6 M1-N multi-note withdrawals: GO**; the extractability/soundness
+write-up (carrying the exact quantum computation): **GO**; the deployment target is **8 denomination
+pools × k=2 (4-deposit flush chunks)** — the proposed tier ladder 10k · 25k · 50k · 100k · 250k ·
+500k · 1M · 2.5M sats; the quantum goal is an honest **computed ≥ 100-bit** (the naive
+re-parameterization route is CLOSED by the tranche-1 sweep measurement — the deployed Z128 set is
+near-optimal for this protocol shape; the routes are the exact quantum computation first, then
+parallel repetition as the guaranteed fallback, with the 5-element digest either way).
 
 ## Files
 

@@ -195,7 +195,17 @@ process decision is checked against:
 3. **No fee flow to any integrator from the pool itself** — TC's prosecution theory fed on
    relayer fees + the TORN token. Our fees are carved in-proof from the actor's own notes
    (Q100: paid to the pool's own mechanics, miners otherwise). An integrator builds a
-   client; they never operate the pool.
+   client; they never operate the pool. **THE OWNER'S READ (2026-12-10, near-verbatim):
+   "imo, this was THE REAL REASON — they were PROFITING!!"** — and the record backs it: the
+   count that landed on Storm was the UNLICENSED MONEY-TRANSMITTING-BUSINESS count (the
+   laundering counts hung), a statute that requires a business + revenue; Pertsev personally
+   ran a relayer; TORN made the team stakeholders in volume. The code was speech; the FEES
+   turned it into a business, and businesses are prosecutable. THE DESIGN RULE THAT FOLLOWS:
+   whoever profits from operating a privacy tool becomes its owner in the eyes of a
+   prosecutor — this design leaves no such entity to exist. The PQAI flush incentive φ is
+   permissionless (any participant flushes any round, sized to cover the flusher's own tx
+   costs — a miner-fee analog, no exclusive position, no revenue stream) and there is no
+   token, no DAO, no fee percentage, no curated relayer list anywhere in the design.
 4. **No single serveable point for the proving assets** — GitHub releases + mirrors (IPFS
    content-addressing is the natural hardening; the site's pending IPFS directive converges
    with this).

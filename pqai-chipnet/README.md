@@ -95,7 +95,7 @@ THE GENERATION-2 PROGRAM (the owner's GOs, 2026-12-10 — see `PQAI-GENERATION-2
 contract, and the Q100 sweep committed with it): the S5 relayer is **CUT** (a wallet integration is
 the eventual path — not owed); **S6 M1-N multi-note withdrawals: GO**; the extractability/soundness
 write-up (carrying the exact quantum computation): **GO**; the deployment target is **5 denomination
-pools × k=2 (4-deposit flush chunks)** — the FINAL tier ladder (the 10x CashShuffle skeleton, top = 1B sats = 10 BCH, larger values in multiple txs, floor = 1M sats, mid-tiers in DOLLAR space — the 1–5–10 banknote pattern, mids at half the top rung; the geometric sqrt(10) mids were REJECTED by the owner as too low): **1M · 5M · 10M · 50M · 100M · 500M · 1B sats** (0.01–10 BCH ≈ $2.50–$2,500, steps x5/x2); the quantum goal is an honest **computed ≥ 100-bit** (the naive
+pools × k=2 (4-deposit flush chunks)** — the FINAL tier ladder (SHAPE B, the owner's GO — the TC anatomy: four pure-10x decades 0.1/1/10/100 BCH PLUS the owner's dollar-space mids 0.5/5/50 BCH for the wallet-transfer use case; floor = the TC floor 0.1 BCH where the fixed ~$0.33 withdrawal is 1.3%; top = 100 BCH ≈ $25,000, larger values in multiple txs; the sub-10M rungs cut — 14.5%/4.9% round trips were payments-tier economics): **10M · 50M · 100M · 500M · 1B · 5B · 10B sats** (0.1–100 BCH ≈ $25–$25,000, steps x5/x2, SEVEN tiers); the quantum goal is an honest **computed ≥ 100-bit** (the naive
 re-parameterization route is CLOSED by the tranche-1 sweep measurement — the deployed Z128 set is
 near-optimal for this protocol shape; the routes are the exact quantum computation first, then
 parallel repetition as the guaranteed fallback, with the 5-element digest either way).

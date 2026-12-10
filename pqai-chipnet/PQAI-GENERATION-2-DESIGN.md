@@ -174,6 +174,35 @@ Grover-halved terms per round, the CMS-halving caveat, the BHT digest bound at h
 — resolving the 64-vs-85 ambiguity in the published record; (e) the assumptions list, plainly.
 External review = the owner picks the reviewer or the publication route.
 
+## 4b. The censorship-resistance lens (the owner's standing directive, 2026-12-10 — the TC lesson)
+
+"LET'S BE SURE TO STAY AWARE OF THIS DURING THE REMAINDER OF THE DESIGN PROCESS." The anatomy
+of the Tornado Cash attack: OFAC sanctioned the CONTRACT ADDRESSES (Aug 2022); the developers
+were prosecuted (Pertsev — NL, 2024; Storm — US, convicted on the money-transmitting count,
+2025); the UIs and RELAYERS were seized — while the immutable contracts kept running. TC
+died at its EDGES, not at its core. Design consequence for this pool — every remainder-of-
+process decision is checked against:
+
+1. **NO relayer, ever** (already cut by the owner) — TC's relayers were the choke point that
+   knew user IPs and served takedown targets. Our wallet broadcasts its own action txs
+   through public electrum servers; there is no pooled service to seize.
+2. **No operator/admin key in any supply or liveness path** (the generation-2+ ruling,
+   applied here too) — nothing to demand from anyone, nothing to cut off.
+3. **No fee flow to any integrator from the pool itself** — TC's prosecution theory fed on
+   relayer fees + the TORN token. Our fees are carved in-proof from the actor's own notes
+   (Q100: paid to the pool's own mechanics, miners otherwise). An integrator builds a
+   client; they never operate the pool.
+4. **No single serveable point for the proving assets** — GitHub releases + mirrors (IPFS
+   content-addressing is the natural hardening; the site's pending IPFS directive converges
+   with this).
+5. **The client must be REPLACEABLE, never load-bearing** — the protocol, the tooling, the
+   registry, and the witness recipes are published; ANY wallet can implement the pool. One
+   implementation being seized or sanctioned never kills the pool. Multiplicity is the defense.
+6. **The realistic recognition harm is exchange-level flagging of pool-adjacent outputs**
+   (the post-OFAC-TC pattern), not code seizure — the design answer is the fresh payout
+   address per withdrawal (already the shape) + the published-protocol posture (a technical
+   reference, not a product pitch).
+
 ## 5. Order of execution (the next tranches)
 
 1. **The Q100 parameter sweep** (params8.py driver; deliverable: the Q100 set + tables + the

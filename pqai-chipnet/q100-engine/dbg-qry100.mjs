@@ -25,7 +25,14 @@ console.log(`case ${path} m1n=${vk.m1n} marks=${pg.g.marks.length}`);
 // the marks relevant to the QRY role: the shared QROLE function bytes are inside pg.fns/redeem;
 // evaluate the LAST QRY input of tx0 and bucket opCost at each NOP marker.
 const lastQry = pg.QRY0 + plan.txs[0].qry.length - 1;
-for (const vmName of ['consensus']) {
+const finIn = pg.FIN_IN;
+for (const [label, idx] of [["FIN", finIn], ["QRY", lastQry]]) {
+  const r = evaluate("r100uCons", null, null, {inputIndex: idx, sourceOutputs: tx.sourceOutputs, transaction: tx.transaction});
+  console.log();
+  if (!r.accepted) continue;
+  let prev = 0; r.snaps.forEach((s, k) => { console.log(); prev = s.op; });
+}
+for (const vmName of ["r100uCons"]) {
   const r = evaluate(vmName, null, null, {inputIndex: lastQry, sourceOutputs: tx.sourceOutputs, transaction: tx.transaction});
   console.log(`${vmName} QRY in${lastQry}: accepted=${r.accepted} op=${r.opCost} instr=${r.instr} snaps=${r.snaps.length}`);
   let prev = 0;

@@ -59,6 +59,11 @@ export function tblBytes(vk, t, c) {
 export function partsOf(vk, n) {
   const I = vk.inst[0], C = I.dag.constraints.length;
   if (n === 1) return [[0, C]];
+  // M1-N: the node-cost split balances CODE BYTES, not runtime op - the m1n4's [35,122] slice runs 8.34M
+  // against the 10-KB-capped 8.03M budget. The measured op-balanced splits (the unlimited-VM true-op runs):
+  // m1n2 keeps the default; m1n4 at nc=3 = [[0,29],[29,50],[50,122]] (7.66M/7.62M/6.62M).
+  const PARTS_TABLE = {4: {3: [[0, 29], [29, 50], [50, 122]]}};
+  if (PARTS_TABLE[vk.m1n]?.[n]) return PARTS_TABLE[vk.m1n][n];
   const cost = I.dag.constraints.map((cn) => { const seen = new Set(); const st = [cn.node]; while (st.length) { const k = st.pop(); if (seen.has(k)) continue; seen.add(k); const nd = I.dag.nodes[k]; if (nd.a !== undefined) st.push(nd.a); if (nd.b !== undefined) st.push(nd.b); } return seen.size; });
   const tot = cost.reduce((a, b) => a + b, 0), parts = []; let lo = 0, acc = 0;
   for (let i = 0; i < C && parts.length < n - 1; i++) { acc += cost[i]; if (acc >= tot * (parts.length + 1) / n) { parts.push([lo, i + 1]); lo = i + 1; } }

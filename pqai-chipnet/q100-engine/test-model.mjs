@@ -14,7 +14,7 @@ const hex = (x) => Buffer.from(x).toString('hex');
 
 // ---------------- GATE 1: the digest-32 regression ----------------
 {
-  const v = readVector(process.argv[2] ?? '../../pq-stark-batch/prover/vectors/S2/m1-t9-0-Z128_cap5.json');
+  const v = readVector(process.argv[2] ?? '../prover/vectors/S2/m1-t9-0-Z128_cap5.json');
   const pis = v.public_values.flat().map(BigInt);
   const buf = Buffer.from(v.proof_hex, 'hex');
   const vkA = vkxA(v), vkB = vkxA100(v);

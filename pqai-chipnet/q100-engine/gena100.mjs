@@ -75,7 +75,12 @@ export function buildA(vk, pis, plan, opts = {}) {
   // the deployed names nf0..nf4 byte-identical; N > 1 uses nf<i>_<lane>.
   const NFL = (i) => names(vk.m1n === 1 ? 'nf' : `nf${i}_`, h / 8);
   const hItems = [...vk.ptItems.filter(([k]) => k !== 'FIN'), ['ROOT', h], ...NF_NAMES.map((k) => [k, h]), ['CTXW', 32]];
-  const fItems = [['FIN', vk.L * e8], ['TBL', vk.tblB], ...((opts.padFin && h === 40) ? [['PADF', 128]] : [])];  // PADF is declared later - the same expression here
+  // the measured budget buys (the TRUE-op runs on the density-unlimited VMs, max(std,cons) + defineBytes):
+  // m1n2 FIN grade-op 5.39M -> unl >= 6714; QRY 5.61M -> >= 6986. m1n4 FIN 5.80M -> >= 7221; QRY 5.91M -> >= 7357.
+  const PAD_TABLE = {2: [384, 2304], 4: [1024, 2560]};   // [padF, padQ] per note count N
+  const [dF, dQ] = PAD_TABLE[vk.m1n] ?? [384, 2304];
+  const PADF_B = +(process.env.PADF_B ?? dF), PADQ_B = +(process.env.PADQ_B ?? dQ);
+  const fItems = [['FIN', vk.L * e8], ['TBL', vk.tblB], ...((opts.padFin && h === 40) ? [['PADF', PADF_B]] : [])];
   const hNames = hItems.map(([k]) => k);
   const tRegion = [...vk.ptItems.map(([k]) => k), 'ROOT', ...NF_NAMES, 'CTXW'];
   const cleanup = (S) => { if (!S.st.length) S.push(0, 'z'); S.raw(['BEGIN', 'DROP', 'DEPTH', 'NOT', 'UNTIL'], S.st.length); S.push(1); };
@@ -616,7 +621,7 @@ export function buildA(vk, pis, plan, opts = {}) {
   if (redeem.length > 201) throw new Error(`R is ${redeem.length} B > 201 (P2S)`);
   const defineBytes = code.reduce((a, c) => a + c.length, 0) + [...fns.values()].reduce((a, f) => a + f.body.length, 0);
   const padW = PADW ? code.map((c) => Math.max(0, 10_000 - 32 - c.length)) : null;   // 3+blob + 3+pad + 2+24 <= 10,000
-  const padF = PADF ? 128 : null, padQ = PADQ ? 128 : null;
+  const padF = PADF ? PADF_B : null, padQ = PADQ ? PADQ_B : null;
   return {code, redeem, fns, g, nc, parts, hItems, fItems, inCount, wIdx, FIN_IN, QRY0, codeTotal: total, defineBytes, padW, padF, padQ,
     fnSizes: [...fns.entries()].map(([n, f]) => [n, f.body.length]).sort((a, b) => b[1] - a[1])};
 }

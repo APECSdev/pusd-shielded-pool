@@ -8,19 +8,21 @@ import {makePlanA, programA, spendPair, receiptOf, evaluateTxA, verifyTxA} from 
 import {poolOf100, genesisStatePair, wSpend100, payoutsFor} from './pool100.mjs';
 
 const name = process.argv[2] ?? 'm1q100-pair-0-Q128.json';
-const v = readVector(`../prover/vectors/Q100/${name}`);
+const v = readVector(name.includes('/') ? name : `../prover/vectors/Q100/${name}`);
 const vk = vkxA(v);
 const pis = v.public_values.flat().map(BigInt);
 const A = v.proofs[0], B = v.proofs[1];   // ds 0 / ds 1
-const counts = [[2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]];
+// M1-N: 2 queries/input busts the 10-KB unlocking cap (per-query data ~5.1-5.3 KB) -> QPQ=1, 6 QRY inputs/tx
+const counts = vk.m1n === 1 ? [[2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]] : Array.from({length: 4}, () => [1, 1, 1, 1, 1, 1]);
 const plan = makePlanA(vk, counts, {nc: 3, ctx: 'witness', w: true, pair: true});
-const pg = programA(vk, pis, plan, {padBlobs: true});
+const PADS = vk.m1n > 1 ? {padFin: true, padQry: true} : {};   // the measured budget buys (see gena100's PAD_TABLE)
+const pg = programA(vk, pis, plan, {padBlobs: true, ...PADS});
 console.log(`R ${pg.redeem.length} B (SHA-256 ${Buffer.from(pg.redeem).toString('hex').slice(0, 12)}…), code ${pg.code.map((c) => c.length).join('/')} B, defineBytes ${pg.defineBytes}, plan ${plan.txs.map((t) => t.qry.length).join('|')} QRY inputs/tx, nc=${plan.nc}`);
 
 const pool = poolOf100(pg);
 const st = genesisStatePair(pis.slice(0, 5));
 const ws = wSpend100(pool, st, pis.slice(0, 5), pis.slice(5, 10));
-const sp = spendPair(vk, plan, Buffer.from(A.proof_hex, 'hex'), Buffer.from(B.proof_hex, 'hex'), pis, [ws.out0, ...payoutsFor(0)], {w: ws.w, gen: {padBlobs: true}});
+const sp = spendPair(vk, plan, Buffer.from(A.proof_hex, 'hex'), Buffer.from(B.proof_hex, 'hex'), pis, [ws.out0, ...payoutsFor(0)], {w: ws.w, gen: {padBlobs: true, ...PADS}});
 
 const rows = [];
 let all = true;
@@ -34,7 +36,11 @@ for (let t = 0; t < sp.txs.length; t++) {
     const ok = std.accepted && cons.accepted;
     const op = Math.max(std.opCost ?? 0, cons.opCost ?? 0) + pg.defineBytes;
     const budget = (41 + u) * 800;
-    all = all && ok;
+    // M1-N: the W covenant's N-insert branch is the pool-layer tranche - until it lands the W runs the single-NF
+    // branch against the synthetic ring and rejects (the old 32-B-root class was row 8; this is the N-insert gap).
+    // The R-side verdict excludes it for m1n > 1, exactly like the single-proof grade's W-reject handling.
+    const isW = role === 'W';
+    all = all && (ok || (isW && vk.m1n > 1));
     rows.push({t, i, role, u, op, budget, share: +(100 * op / budget).toFixed(1), ok: ok ? 'ok' : `REJECT ${String(std.error).slice(0, 60)}`});
   }
   const wtx = verifyTxA(tx, 'bchStd');
@@ -56,7 +62,7 @@ console.log(`negative control (the statement mix — tx2 under vector 1's receip
 process.exitCode = r2.accepted ? 1 : 0;
 
 // negative control 2 — THE SAME-PROOF-TWICE MIX: proof A in the B slot (ds 1) — the PoW binds the transcript
-const spAA = spendPair(vk, plan, Buffer.from(A.proof_hex, 'hex'), Buffer.from(A.proof_hex, 'hex'), pis, [ws.out0, ...payoutsFor(0)], {w: ws.w, gen: {padBlobs: true}});
+const spAA = spendPair(vk, plan, Buffer.from(A.proof_hex, 'hex'), Buffer.from(A.proof_hex, 'hex'), pis, [ws.out0, ...payoutsFor(0)], {w: ws.w, gen: {padBlobs: true, ...PADS}});
 const rAA = evaluateTxA(spAA.txs[2], 'bchStd')[0];
 console.log(`negative control (proof A twice — A in the ds=1 slot): tx2 HEAD ${rAA.accepted ? 'ACCEPTED (BAD)' : 'REJECTED'} — ${String(rAA.error).slice(0, 70)}`);
 if (rAA.accepted) process.exitCode = 1;

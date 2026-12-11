@@ -20,14 +20,16 @@ for (const p of v.proofs) {
   const vk = vkxA(pv);
   const hl = vk.h / 8;
   const groups = Math.ceil(vk.Q / QPQ);
-  const counts = [Array.from({length: Math.ceil(groups / 2)}, () => QPQ), Array.from({length: groups - Math.ceil(groups / 2)}, () => QPQ)];
+  const TXS = +(process.env.TXS ?? (vk.m1n > 1 ? 4 : 2));   // m1n: the sized pads + the bigger per-query data need the 4-tx spread for the 100-KB whole-tx gate
+  const counts = Array.from({length: TXS}, (_, t) => Array.from({length: Math.floor(groups / TXS) + (t < groups % TXS ? 1 : 0)}, () => QPQ));
   const plan = {...makePlanA(vk, counts, {w: true, ds: p.ds, nc: NC, ctx: 'witness'})};   // ctx witness: the vector's proven CTX is not the t-9 payout recipe — the ctxCode() production check is row 8 with the real outputs
   if (process.env.PARTS) { plan.parts = JSON.parse(process.env.PARTS); if (plan.parts.length !== NC || plan.parts.reduce((a, x) => a + (x[1] - x[0]), 0) !== vk.C || plan.parts[0][0] !== 0 || plan.parts.some((x, j) => j && x[0] !== plan.parts[j - 1][1]) || plan.parts[NC - 1][1] !== vk.C) throw new Error('bad PARTS'); }
-  const pg = programA(vk, pis, plan, {padBlobs: true});
+  const PADS = process.env.PADS_OFF ? {} : {padFin: vk.m1n > 1, padQry: vk.m1n > 1};
+  const pg = programA(vk, pis, plan, {padBlobs: true, ...PADS});
   const pool = poolOf(pg);
   const ws = wSpend(pool, genesisState(), pis.slice(0, hl), pis.slice(hl, 2 * hl));
   const outputs = [ws.out0, ...payoutsFor(0)];
-  const sp = spendA(vk, plan, Buffer.from(pv.proof_hex, 'hex'), pis, outputs, {w: ws.w, gen: {padBlobs: true}});
+  const sp = spendA(vk, plan, Buffer.from(pv.proof_hex, 'hex'), pis, outputs, {w: ws.w, gen: {padBlobs: true, ...PADS}});
   const roleOf = (i, final) => (final && i === pg.wIdx ? 'W' : i === 0 ? 'HEAD' : i <= NC ? `CODE${i}` : i === NC + 1 ? 'FIN' : 'QRY');
   console.log(`\n=== proof ds=${p.ds}: R ${pg.redeem.length} B (SHA-256 ${pg.redeem.length <= 201 ? 'ok' : 'OVER'}), code ${pg.code.map((c) => c.length).join('/')} B, defineBytes ${pg.defineBytes}, plan ${plan.txs.map((tx) => tx.qry.length).join('|')} QRY inputs, nc=${NC}, parts ${JSON.stringify(plan.parts)}`);
   let rOk = true;

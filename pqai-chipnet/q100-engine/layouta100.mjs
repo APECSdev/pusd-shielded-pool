@@ -48,7 +48,10 @@ export function witnessesA(vk, plan, pg, encs, pis) {
       (pg.padF ? [enc.PT.FIN, enc.TBL, Buffer.alloc(pg.padF)] : [enc.PT.FIN, enc.TBL]),
       ...tx.qry.map(([lo, hi]) => { const it = []; for (let q = lo; q < hi; q++) it.push(enc.L[q], enc.PTH[q]); if (pg.padQ) it.push(Buffer.alloc(pg.padQ)); return it; }),
     ];
-    if (plan.pair && t === 2) wit.push([Buffer.alloc(9_990)]);   // the baton input (the trivial role; the pad buys the op budget)
+    // the baton input (the trivial role; the pad buys the op budget). N = 1 keeps the deployed row-8 shape
+    // (9,990 B); the m1n4 pair's tx2 busts the 100-KB whole-tx gate with it - the baton's measured op is only
+    // 0.36M, so a 1,024-B pad (852K budget) is ample for m1n >= 4.
+    if (plan.pair && t === 2) wit.push([Buffer.alloc((vk.m1n ?? 1) >= 4 ? 1_024 : 9_990)]);
     return wit;
   });
 }
@@ -104,7 +107,12 @@ export function txsA(plan, pg, wit, G, outputs, {commitments, w, receipt} = {}) 
       return {lockingBytecode: pg.redeem, valueSatoshis: value, ...(token ? {token} : {})};
     });
     const outs = final ? outputs
-      : [{lockingBytecode: pg.redeem, valueSatoshis: 5_000n, token: tok('minting')}, ...Array.from({length: T - 1}, (_, k) => ({lockingBytecode: pg.redeem, valueSatoshis: 5_000n, token: tok('none', commitments?.[k + 1] ?? threadCommit(G, k + 1))}))];
+      // M1-N (T > 2): ONLY the opener emits the thread (the baton + the T-1 commits) - the middle txs burn
+      // their in0 commit NFT and must emit tokenless carriers (the middle-kind HEAD checks exactly that, and a
+      // minting-capability output requires a spent minting input of the same category). T = 2 unchanged.
+      : t === 0
+        ? [{lockingBytecode: pg.redeem, valueSatoshis: 5_000n, token: tok('minting')}, ...Array.from({length: T - 1}, (_, k) => ({lockingBytecode: pg.redeem, valueSatoshis: 5_000n, token: tok('none', commitments?.[k + 1] ?? threadCommit(G, k + 1))}))]
+        : Array.from({length: T}, () => ({lockingBytecode: pg.redeem, valueSatoshis: 5_000n}));
     const txIns = unl.map((u, i) => ({outpointTransactionHash: new Uint8Array(32).fill(0x70 + t), outpointIndex: i, sequenceNumber: 0, unlockingBytecode: u}));
     if (final && plan.w && w) {
       // the W-state input (its own outpoint: w.outpoint, default a fixed test hash)

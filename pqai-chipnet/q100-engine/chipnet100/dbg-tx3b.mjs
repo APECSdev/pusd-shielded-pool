@@ -1,0 +1,45 @@
+// dbg-tx3b.mjs — the raw libauth debug trace of tx3's HEAD (the last instructions before the failure)
+import {readFileSync} from 'node:fs';
+import {readVector} from '../../pq-stark-batch/onchain/layoutn.mjs';
+import {vkxA} from '../r100/modela100.mjs';
+import {makePlanA, programA, spendPair} from '../r100/layouta100.mjs';
+import {wSpend100} from '../r100/pool100.mjs';
+import {ringRoot} from '../w/smt.mjs';
+import {ctxOf} from '../r/ctx.mjs';
+import {WState, makePoolD} from '../d100/dpool100.mjs';
+import {hexToBin, binToHex} from '@bitauth/libauth';
+import {VMS} from '../p2/vm.mjs';
+
+const S = JSON.parse(readFileSync('dry-state.json', 'utf8'));
+const sec = JSON.parse(readFileSync('../chipnet/pqai-ops-wallet.json', 'utf8'));
+const v = readVector('./pqai100-proof-note3-root0.json');
+const pis = v.public_values.flat().map(BigInt);
+const vk = vkxA(v);
+const THR = hexToBin(S.threadCategory).reverse();
+const plan = { ...makePlanA(vk, [[2,2,2],[2,2,2],[2,2,2],[2,2,2]], { nc: 3, ctx: 'witness', w: true, pair: true }), thread: { category: THR } };
+const CAT = hexToBin(S.poolCategory).reverse();
+const w = new WState(); w.keys = S.wState.keys.map(BigInt); w.slots = S.wState.slots.map((x) => Buffer.from(x, 'hex')); w.epoch = S.wState.epoch;
+const st = { keys: w.keys, slots: w.slots, histRoot: ringRoot(w.slots), epoch: w.epoch, value: BigInt(S.wValue), outpoint: hexToBin(S.wOutpoint.txid), index: S.wOutpoint.vout };
+const R = programA(vk, pis, plan, { padBlobs: true, nodeCategory: THR, pool: CAT }).redeem;
+const pool = makePoolD({ CAT, R, nIn: 9, wIdx: 8, D: 100_000n, FEE: 10_000n });
+const ws = wSpend100(pool, st, pis.slice(0, 5), pis.slice(5, 10));
+// the driver's exact payout: the ops wallet's P2PKH at 65,000
+import {hash160, instantiateSecp256k1} from '@bitauth/libauth';
+const secp = await instantiateSecp256k1();
+const PUB = secp.derivePublicKeyCompressed(hexToBin(sec.privateKeyHex.replace(/^0x/, '')));
+const H160 = await hash160(PUB);
+const payouts = [{ lockingBytecode: Uint8Array.from([0x76, 0xa9, 0x14, ...H160, 0x88, 0xac]), valueSatoshis: 65_000n }];
+const sp = spendPair(vk, plan, Buffer.from(v.proofs[0].proof_hex, 'hex'), Buffer.from(v.proofs[1].proof_hex, 'hex'), pis, [ws.out0, ...payouts], { w: ws.w, gen: { padBlobs: true, nodeCategory: THR, pool: CAT } });
+const tx3 = sp.txs[3];
+console.log('ctx of this payout:', ctxOf(payouts).hex.slice(0, 16), '— the proof was made with the same payout? (the driver proves first)');
+const prog = { inputIndex: 0, sourceOutputs: tx3.sourceOutputs, transaction: tx3.transaction };
+const stv = VMS.bchStd.evaluate(prog);
+console.log('VERDICT:', stv.error === undefined && stv.stack.length === 1 ? 'ACCEPT' : 'REJECT ' + String(stv.error).slice(0, 120));
+const trace = VMS.bchStd.debug(prog);
+console.log('trace entries:', trace.length);
+const last = trace[trace.length - 1];
+console.log('last ip:', last.ip, 'controlStack depth:', last.controlStack?.length);
+const top = last.controlStack?.[last.controlStack.length - 1];
+console.log('TOP frame instructions (first 40):', JSON.stringify(top?.instructions?.slice(0, 40), (k, y) => typeof y === 'bigint' ? String(y) : y instanceof Uint8Array ? binToHex(y) : y).slice(0, 1500));
+console.log('TOP frame is R?', top?.instructions?.length, 'instructions; R disassembles to ~', R.length, 'bytes');
+console.log('stack top:', (last.stack ?? []).slice(-3).map((x) => binToHex(Uint8Array.from(x)).slice(0, 60)));

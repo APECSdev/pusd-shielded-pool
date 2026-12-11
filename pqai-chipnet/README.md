@@ -105,7 +105,7 @@ quantum model — was computed by the write-up and lands under 100; route 2 — 
 parallel repetition + every binding digest widened to h=40 — is CONFIRMED and building; the naive
 re-parameterization route was closed by the tranche-1 sweep measurement — the deployed Z128 geometry
 is near-optimal).** The build of record is **`PQAI-Q100-BUILD-SPEC.md`** (the 10-step code-touch
-list); **steps 1–4 are DONE and gated** (see `q100-prover/README.md`): (1) the width-12
+list); **steps 1–5 are DONE and gated** (see `q100-prover/README.md`): (1) the width-12
 Poseidon2-Goldilocks permutation, crate-pinned by a 10,002/10,002 differential selftest;
 (2) the 5-element digest family + the witness layer (ROOT[5]‖NF[5]‖CTX[4]); (3) THE M1 AIR at
 width 25 (76 constraints/row) — proven at every level (selftest 0 violations; the exhaustive
@@ -115,8 +115,13 @@ Plonky3 pipeline with 9/9 targeted mutations rejected; 19/19 wrong-public-value 
 transcript, the domain-separated challenger (the DS field absorbed before everything else), the
 `[u64;5]` lane digest representation (serde's 32-array limit forced it; hashing byte-identical),
 and the `s2 qcfg` gate ALL AS EXPECTED (both DS controls prove+verify; the DS cross-checks reject
-in both directions; 4 mutations rejected) — with the full t-8 regression battery green throughout.
-**Next: step 5** (the ×2 emission + the widened wire), **step 6** (the vector regeneration + the
+in both directions; 4 mutations rejected); (5) THE ×2 EMISSION + THE WIDENED WIRE — the p3b-v1
+digest codec size-dispatched (32 B = the t-8 byte form, byte-identical, the stored vectors
+re-verify; 40 B = the `[u64;5]` lane form, `decode(encode(p))` == Plonky3's own serde tree),
+and the `pair` command proving the same statement under ds=0/ds=1 in one run: both round-trips
+ACCEPT, the proofs byte-DISTINCT (86,096/85,616 B ≈ 171.7 KB the pair), each REJECTS under the
+other's challenger, tamper sweeps 48+48 with 0 accepts, `check` re-verifies 104/0 — with the
+full t-8 regression battery green throughout. **Next: step 6** (the vector regeneration + the
 `params8.py --asbuilt` re-measure gate that publishes the computed Q100 figure), then the engine,
 the covenant carriers, the gates, and the chipnet re-rehearsal — **mainnet only on the Q100 build,
 on the owner's GO.**

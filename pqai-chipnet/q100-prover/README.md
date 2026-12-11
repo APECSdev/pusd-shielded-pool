@@ -5,7 +5,7 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
 `0d803737`). The blueprint is `../PQAI-Q100-BUILD-SPEC.md`; the verdict motivating it is
 `../PQAI-SOUNDNESS-AND-EXTRACTABILITY.md` §4.3.
 
-## State at this commit (build-spec steps 1–4 DONE: the permutation, the hash family, THE M1 AIR, and the Q128 configuration)
+## State at this commit (build-spec steps 1–5 DONE: the permutation, the hash family, THE M1 AIR, the Q128 configuration, and THE ×2 EMISSION + THE LANE-DIGESTED WIRE)
 
 - **`stmt.rs`**: the width-12 machinery is IN and PINNED —
   `perm12` (RC_12 + the M4 three-block M_E + diag12+J M_I, hand-lifted from
@@ -56,8 +56,33 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
   optimization tranche only if the wallet path needs it. **The t-8 regression battery is
   fully green after the surgery** (selftest ALL PASS, mutate ALL CAUGHT, forced ALL
   REJECTED with controls accepted, pvs ALL AS EXPECTED).
-- The wire/vectors tranche (step 5+) inherits the lane representation: digests serialize as
-  5 u64 lanes, not 40-B byte strings — the wire format and the R engine parse lanes.
+- **`wire.rs` + `main.rs` — THE ×2 EMISSION + THE WIDENED WIRE (step 5) — IN AND GATED**:
+  the p3b-v1 digest codec is now size-dispatched — 32 B digests keep the t-8 `[u8;32]`
+  byte-array serde form (byte-identical; the stored vectors re-verify), 40 B digests use the
+  `[u64;5]` LANE form (the serde constraint made this the representation; the wire bytes are
+  the same 40, digest-led little-endian; anything but 32/40 is rejected). **The ×2 emission**
+  (`pair --case m1q100@LEAF@WSEED --set Q128 [--seed K] [--sweep] --out F.json`): proves the
+  SAME statement twice in one run — proof A under ds=0, proof B under ds=1 — through the FULL
+  p3b-v1 pipeline, emitting the pair vector the withdrawal carries. The case layer gained
+  `m1q100@LEAF@WSEED[@CTXHASH[@WIT]]` (the Q100 statement in the same CLI form as m1@/m2@;
+  the explicit-witness lanes are nk[4] r[4] + 30 siblings × 5 = 158). **The pair oracles, all
+  green on the record run (leaf 2^20, wseed 0x71005eed00000003, seed 7)**: both round-trips
+  ACCEPT through the wire bytes; `decode(encode(p))` reproduces Plonky3's own serde tree
+  EXACTLY for both (the lane codec is exact); **the two proofs are byte-DISTINCT** (86,096 B
+  vs 85,616 B — the DS diverges the transcripts; a broken DS would make them identical at one
+  seed); **each proof REJECTS under the other's challenger** (both recorded
+  `InvalidPowWitness(Batch)` — the grinding target binds to its own transcript, a clean early
+  reject); the tamper sweeps **48+48 cases, 0 unexpected accepts** (a flipped byte inside a
+  40-B digest decodes to a DIFFERENT valid lane digest and dies in the verification, never in
+  the codec); the DAG row self-check on the shared witness passes. `check` re-verifies both
+  pair vectors (valid + every tampered case + the cross-rejects + the byte divergence):
+  **104 cases, 0 unexpected**. Proof sizes: the Q128 pair ≈ 171.7 KB total (86,096 +
+  85,616 B) — inside the spec's ~150–190 KB estimate; +12% per proof vs the t-8 Z128's
+  76,720 B (the wider rows + the 40-B digests). Prove ~40 s / proof on the idle VM (135.8 s
+  on the loaded first run — VM-load variance); rust verify is ms-class (17–18 ms, release,
+  rayon). The pair vectors live on the VM at `prover/vectors/Q100/m1q100-pair-Q128-seed7{,-sweep}.json`.
+  The t-8 regression after the codec change: `s2 selftest` ALL PASS + the three stored
+  Z128_cap5 vectors re-verify 3/3.
 - Build: `cargo build --release` green on the VM. The s2.rs harness extensions: the Q100
   blocks in cmd_selftest/cmd_mutate/cmd_forced/cmd_pvs (the forced block sits before the
   `run` closure — two closures cannot both capture all/rows; an intermediate file-corruption
@@ -70,6 +95,5 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
    session; the witness-vs-trace oracle is the same `native`-equality + `full_check`
    pattern the t-8 selftest uses).
 4. cfg.rs: the Q100 set + the H40 composites + TapH40 + the DS field.
-5. The ×2 emission + the widened wire.
-6. Vectors + **the `params8.py --asbuilt` re-measure gate**.
+6. Vectors + **the `params8.py --asbuilt` re-measure gate** (next).
 7–10. The engine, the covenant lanes, the gates, the rehearsal.

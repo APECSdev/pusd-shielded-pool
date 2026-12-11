@@ -504,7 +504,8 @@ pub fn case(name: &str, shift: usize) -> Case {
             c
         }
         _ if name.starts_with("m1@") || name.starts_with("m2@") => stmt_case(name, shift),
-        _ => panic!("unknown case {name}; one of {CASES:?} or m1@LEAF@WSEED / m2@LEAF@WSEED"),
+        _ if name.starts_with("m1q100@") => stmt_case_q100(name, shift),
+        _ => panic!("unknown case {name}; one of {CASES:?} or m1@LEAF@WSEED / m2@LEAF@WSEED / m1q100@LEAF@WSEED"),
     }
 }
 
@@ -568,5 +569,52 @@ pub fn stmt_case(name: &str, shift: usize) -> Case {
             }
         }
         _ => unreachable!(),
+    }
+}
+
+/// Q100 statement case (PQAI-Q100-BUILD-SPEC step 5): `m1q100@<leaf index>@<witness seed>`
+/// `[@CTXHASH[@WIT]]` — the M1Q100 statement (width-25 AIR, the 5-element digest family,
+/// 14 public values ROOT[5]\u{2016}NF[5]\u{2016}CTX[4]) at the same fixed height as the t-8 M1.
+/// The optional explicit witness carries 158 lanes of 16 hex chars (u64 big-endian < p):
+/// nk[4], r[4], then the 30 siblings (level 0 first) x 5 lanes — the Q100 siblings are
+/// 5-element digests, so the lane count differs from the t-8 form's 128.
+pub fn stmt_case_q100(name: &str, shift: usize) -> Case {
+    use crate::stmt::*;
+    assert_eq!(shift, 0, "statement AIRs have fixed heights");
+    let parts: Vec<&str> = name.split('@').collect();
+    assert_eq!(parts[0], "m1q100");
+    assert!((3..=5).contains(&parts.len()), "m1q100@LEAF@WSEED[@CTXHASH[@WIT]]");
+    let mut w = witness5(parts[1].parse().expect("leaf index"), parts[2].parse().expect("witness seed"));
+    if parts.len() == 5 {
+        let x = parts[4];
+        assert_eq!(x.len(), 16 * (8 + 5 * DEPTH), "explicit witness: 158 lanes of 16 hex chars");
+        let lane = |i: usize| -> crate::cfg::Val {
+            let v = u64::from_str_radix(&x[16 * i..16 * i + 16], 16).expect("witness hex");
+            assert!(v < crate::wire::P, "witness lane {i} >= p");
+            <crate::cfg::Val as p3_field::PrimeCharacteristicRing>::from_u64(v)
+        };
+        w.nk = core::array::from_fn(|k| lane(k));
+        w.r = core::array::from_fn(|k| lane(4 + k));
+        w.sibs = (0..DEPTH).map(|l| core::array::from_fn(|k| lane(8 + 5 * l + k))).collect();
+    }
+    if parts.len() >= 4 {
+        let h: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&parts[3][2 * i..2 * i + 2], 16).expect("ctx hash hex")).collect();
+        assert_eq!(parts[3].len(), 64, "ctx hash: 32 bytes hex");
+        w.ctx = core::array::from_fn(|k| {
+            let mut v = 0u64;
+            for i in (0..7).rev() {
+                v = (v << 8) | h[7 * k + i] as u64;
+            }
+            <crate::cfg::Val as p3_field::PrimeCharacteristicRing>::from_u64(v)
+        });
+    }
+    Case {
+        name: name.into(),
+        airs: vec![TestAir::M1Q100(M1Q100Air::new())],
+        traces: vec![m1_trace5(&w)],
+        pvs: vec![public_values5(&w)],
+        log_heights: vec![LOG_N_HASH],
+        zk_in_plonky3: true,
+        uses_lookups: false,
     }
 }

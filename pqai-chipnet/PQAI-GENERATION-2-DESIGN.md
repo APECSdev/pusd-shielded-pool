@@ -12,18 +12,20 @@ abstracted in the wallet UI (the owner's call).
 
 Everything below is the contract the next tranches execute. Sources: `DESIGN-T9.md`, the Track 8
 
-> **EXECUTION STATE (updated 2026-12-11, after build-spec steps 1–4):** the contract below is
+> **EXECUTION STATE (updated 2026-12-11, after build-spec steps 1–5):** the contract below is
 > executing exactly as written. The soundness/extractability write-up
 > (`PQAI-SOUNDNESS-AND-EXTRACTABILITY.md`) DELIVERED the §1.2 adjudication: the deployed set's
 > honest quantum level is **~64-bit** (Grover-halved fold1 64.03; the ~85-bit figure was the BHT
 > ceiling, never the level), and route 1 (the exact quantum model) computes under 100 — so
 > **Q100 = route 2 is CONFIRMED**: ×2 domain-separated parallel repetition + every binding digest
 > widened to h = 40 (~106.7-bit quantum, ~256-bit classical). The build of record is
-> `PQAI-Q100-BUILD-SPEC.md`; **steps 1–4 of the 10-step code-touch list are DONE and gated**
-> (the width-12 permutation, the 5-element digest family, the width-25 M1 AIR, and the Q128
-> configuration with the DS challenger — every oracle green, the t-8 regression intact). Next:
-> step 5 (the ×2 emission + the widened wire), step 6 (vectors + the `params8.py --asbuilt`
-> re-measure gate), then the engine/covenant/gates/re-rehearsal steps. **~64-bit describes the
+> `PQAI-Q100-BUILD-SPEC.md`; **steps 1–5 of the 10-step code-touch list are DONE and gated**
+> (the width-12 permutation, the 5-element digest family, the width-25 M1 AIR, the Q128
+> configuration with the DS challenger, and the ×2 emission through the lane-digested p3b-v1
+> wire — every oracle green, the t-8 regression intact: the pair proofs byte-distinct, each
+> rejecting under the other's challenger, tamper sweeps 48+48 clean, `check` 104/0). Next:
+> step 6 (vectors + the `params8.py --asbuilt` re-measure gate), then the
+> engine/covenant/gates/re-rehearsal steps. **~64-bit describes the
 > zero-value testnet rehearsal pool ONLY — the owner has confirmed it is NOT the product; mainnet
 > ships on the Q100 build, on the owner's GO.**
 report + `design-t8/params8.py` (the soundness calculator, read this session), `design-t8/

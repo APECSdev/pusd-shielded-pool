@@ -3,6 +3,14 @@
 //! plain and the hiding PCS. Every length comes from a `Shape` that `shape::derive` computes from
 //! the verifying key (AIRs, trace heights, common data, parameter set); the encoder checks that the
 //! proof has exactly that shape, and the decoder rebuilds Plonky3's serde tree from bytes + shape.
+//!
+//! DIGEST REPRESENTATION (the Q100 widening): the serde tree carries each digest in the form
+//! plain serde implements for it — 32-B digests as `[u8; 32]` byte arrays (the t-8 family), 40-B
+//! composite digests as `[u64; 5]` LANES (the Q100 family: serde implements arrays only to length
+//! 32, measured on serde 1.0.229, so the H40 composite travels as five u64 lanes — the same 40
+//! bytes, every hashed preimage byte-identical). The byte wire is digest-led little-endian in BOTH
+//! forms: a lane digest is its five u64s in LE order. The codec dispatches on `Shape.digest`;
+//! anything but 32 or 40 is rejected.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -135,9 +143,6 @@ fn arr(v: &Value) -> &Vec<Value> {
 fn ef_coeffs(v: &Value) -> Vec<u64> {
     arr(&v["value"]).iter().map(u64v).collect()
 }
-fn digest(v: &Value) -> Vec<u8> {
-    arr(v).iter().map(|b| b.as_u64().unwrap() as u8).collect()
-}
 
 impl W<'_> {
     fn begin(&mut self, name: impl Into<String>) {
@@ -170,12 +175,32 @@ impl W<'_> {
         self.out.extend_from_slice(x);
         *b(self.sizes) += x.len();
     }
+    /// Digest codec, size-dispatched (see the module doc): 32 B = the t-8 byte-array form,
+    /// 40 B = the Q100 `[u64; 5]` lane form. The bytes on the wire are the same 40 either way.
+    fn digest(&self, v: &Value) -> Vec<u8> {
+        match self.h {
+            32 => {
+                let d: Vec<u8> = arr(v).iter().map(|b| b.as_u64().unwrap() as u8).collect();
+                assert_eq!(d.len(), 32, "byte digest");
+                d
+            }
+            40 => {
+                let l = arr(v);
+                assert_eq!(l.len(), 5, "lane digest");
+                let mut d = [0u8; 40];
+                for (i, x) in l.iter().enumerate() {
+                    d[i * 8..(i + 1) * 8].copy_from_slice(&u64v(x).to_le_bytes());
+                }
+                d.to_vec()
+            }
+            n => panic!("unsupported digest length {n} (32 = [u8;32] bytes, 40 = [u64;5] lanes)"),
+        }
+    }
     fn cap(&mut self, v: &Value, len: usize, b: Bucket) {
         let cap = arr(&v["cap"]);
         assert_eq!(cap.len(), len, "cap length");
         for d in cap {
-            let d = digest(d);
-            assert_eq!(d.len(), self.h);
+            let d = self.digest(d);
             self.raw(&d, b);
         }
     }
@@ -184,8 +209,7 @@ impl W<'_> {
         assert!(l.len() < 65536);
         self.raw(&(l.len() as u16).to_le_bytes(), |s| &mut s.counts);
         for d in l {
-            let d = digest(d);
-            assert_eq!(d.len(), self.h);
+            let d = self.digest(d);
             self.raw(&d, b);
         }
     }
@@ -441,20 +465,35 @@ impl<'a> R<'a> {
     fn efs(&mut self, n: usize) -> Result<Value, String> {
         Ok(Value::Array((0..n).map(|_| self.ef()).collect::<Result<_, _>>()?))
     }
-    fn cap(&mut self, len: usize) -> Result<Value, String> {
+    /// Digest codec, size-dispatched (the mirror of `W::digest`): 32 B emits the t-8
+    /// `[u8; 32]` byte-array form, 40 B emits the Q100 `[u64; 5]` lane form — each exactly
+    /// as Plonky3's own serde tree carries it, so decode(encode(p)) reproduces that tree.
+    fn digest(&mut self) -> Result<Value, String> {
         let h = self.h;
+        match h {
+            32 => Ok(json!(self.take(h)?.to_vec())),
+            40 => {
+                let b = self.take(h)?;
+                let lanes: Vec<u64> = (0..5)
+                    .map(|i| u64::from_le_bytes(b[i * 8..(i + 1) * 8].try_into().unwrap()))
+                    .collect();
+                Ok(json!(lanes))
+            }
+            n => Err(format!("unsupported digest length {n} (32 = [u8;32] bytes, 40 = [u64;5] lanes)")),
+        }
+    }
+    fn cap(&mut self, len: usize) -> Result<Value, String> {
         let mut v = Vec::new();
         for _ in 0..len {
-            v.push(json!(self.take(h)?.to_vec()));
+            v.push(self.digest()?);
         }
         Ok(json!({"cap": v, "_marker": null}))
     }
     fn digests(&mut self) -> Result<Value, String> {
         let n = u16::from_le_bytes(self.take(2)?.try_into().unwrap()) as usize;
-        let h = self.h;
         let mut v = Vec::with_capacity(n);
         for _ in 0..n {
-            v.push(json!(self.take(h)?.to_vec()));
+            v.push(self.digest()?);
         }
         Ok(Value::Array(v))
     }

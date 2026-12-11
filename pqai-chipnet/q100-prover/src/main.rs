@@ -28,9 +28,15 @@ use std::time::Instant;
 
 use airs::*;
 use cfg::*;
-use p3_air::BaseAir;
+use p3_air::{Air, BaseAir, RowWindow};
 use p3_batch_stark::{BatchProof, ProverData, StarkInstance, prove_batch, verify_batch};
-use p3_field::{PrimeCharacteristicRing, PrimeField64};
+use p3_batch_stark::folder::VerifierConstraintFolderWithLookups;
+use p3_commit::{Pcs, PolynomialSpace};
+use p3_field::coset::TwoAdicMultiplicativeCoset;
+use p3_matrix::dense::RowMajorMatrixView;
+use p3_matrix::stack::VerticalPair;
+use p3_uni_stark::{StarkGenericConfig, VerifierConstraintFolder};
+use p3_field::{BasedVectorSpace, Field, PrimeCharacteristicRing, PrimeField64};
 use p3_matrix::Matrix;
 use serde_json::{Value, json};
 use wire::{Shape, decode, encode};
@@ -144,6 +150,12 @@ macro_rules! check_bytes {
 struct Out {
     vector: Value,
     ok: bool,
+}
+
+/// natural_domain_for_degree with the config's own Challenge/Challenger pinned (the trait
+/// method needs both type parameters; the config always implements exactly one instantiation).
+fn nat_dom<SC: StarkGenericConfig>(config: &SC, degree: usize) -> <SC::Pcs as Pcs<SC::Challenge, SC::Challenger>>::Domain {
+    Pcs::<SC::Challenge, SC::Challenger>::natural_domain_for_degree(StarkGenericConfig::pcs(config), degree)
 }
 
 fn quiet_panics() {
@@ -678,6 +690,9 @@ fn write_vector(path: &str, v: &Value) {
 
 fn cmd_prove(args: &[String]) {
     let set = get_set(&arg(args, "--set").expect("--set"));
+    // debug (Q100 step 7): PQTAP=<file> records every TapH40 input of this prove
+    let tapfile = std::env::var("PQTAP").ok();
+    if tapfile.is_some() { tap_start(); }
     let o = run_case(
         &arg(args, "--case").expect("--case"),
         &set,
@@ -685,6 +700,11 @@ fn cmd_prove(args: &[String]) {
         arg(args, "--seed").map(|s| s.parse().unwrap()).unwrap_or(1),
         args.iter().any(|a| a == "--sweep"),
     );
+    if let Some(f) = tapfile {
+        let tap = tap_take();
+        let dump: Vec<String> = tap.iter().map(|b| b.iter().map(|x| format!("{x:02x}")).collect::<String>()).collect();
+        std::fs::write(&f, serde_json::to_string_pretty(&dump).unwrap()).unwrap();
+    }
     write_vector(&arg(args, "--out").expect("--out"), &o.vector);
     if !o.ok {
         std::process::exit(1);
@@ -913,6 +933,323 @@ fn cmd_check(args: &[String]) {
     }
 }
 
+
+/// Q100 step-7 oracle: evaluate the exported DAG at the OOD in exact Rust arithmetic — the JS
+/// model's airCheckN mirrored term-for-term (the periodic DFT+Horner, the selector forms, the
+/// up-scaling, the Horner fold, the zpConst/kc quotient side, the EF-basis chunk recomb).
+/// No transcript machinery: zeta/alpha arrive as CLI lanes (the tap-verified values); the OOD
+/// comes from the in-process decode (serde keeps u64s exact — a JS JSON.parse of the dump would
+/// f64-round them). --dump prints every node value + the periodic/selector lanes.
+/// Usage: dag-ood --vector V.json [--proof N] --zeta c0,c1,c2 --alpha c0,c1,c2 [--dump]
+fn cmd_dag_ood(args: &[String]) {
+    // debug command: panics are NOT silenced (unlike the release commands)
+    let (mut file, mut zeta_s, mut alpha_s) = (String::new(), String::new(), String::new());
+    let (mut proof_idx, mut dump, mut p3, mut verify) = (0usize, false, false, false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--vector" => file = it.next().unwrap().to_string(),
+            "--proof" => proof_idx = it.next().unwrap().parse().unwrap(),
+            "--zeta" => zeta_s = it.next().unwrap().to_string(),
+            "--alpha" => alpha_s = it.next().unwrap().to_string(),
+            "--dump" => dump = true,
+            "--p3" => p3 = true,
+            "--verify" => verify = true,
+            _ => panic!("unknown arg {a}"),
+        }
+    }
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let shape: Shape = serde_json::from_value(v["shape"].clone()).unwrap();
+    let hex = if v.get("kind").and_then(|k| k.as_str()) == Some("pair") {
+        v["proofs"][proof_idx]["proof_hex"].as_str().unwrap().to_string()
+    } else {
+        v["proof_hex"].as_str().unwrap().to_string()
+    };
+    let bytes = unhex(&hex);
+    let tree = decode(&bytes, &shape).expect("decode");
+
+    // the interleaved claim-order OOD buffer: [reals, randoms] per claim (round/matrix/point)
+    let bov = &tree["opened_values"]["instances"][0]["base_opened_values"];
+    let rand_ov = &tree["opening_proof"][0]; // zk: [rounds][matrices][points][rc]
+    let efv = |e: &Value| -> EF {
+        <EF as BasedVectorSpace<Val>>::from_basis_coefficients_fn(|i| Val::from_u64(e["value"][i].as_u64().unwrap()))
+    };
+    let mut ood: Vec<EF> = Vec::new();
+    let (mut ov_tl, mut ov_tn) = (0usize, 0usize);
+    let mut ov_ch: Vec<usize> = Vec::new();
+    for (ri, rs) in shape.rounds.iter().enumerate() {
+        for (mi, ms) in rs.matrices.iter().enumerate() {
+            for p in 0..ms.points {
+                let v0 = ood.len();
+                match rs.name.as_str() {
+                    "random" => for e in bov["random"].as_array().unwrap() { ood.push(efv(e)); },
+                    "trace" => {
+                        for e in bov[if p == 0 { "trace_local" } else { "trace_next" }].as_array().unwrap() { ood.push(efv(e)); }
+                        if p == 0 { ov_tl = v0; } else { ov_tn = v0; }
+                    }
+                    "quotient" => {
+                        for e in bov["quotient_chunks"][mi].as_array().unwrap() { ood.push(efv(e)); }
+                        ov_ch.push(v0);
+                    }
+                    _ => panic!("unexpected PCS round {}", rs.name),
+                }
+                for e in rand_ov[ri][mi][p].as_array().unwrap() { ood.push(efv(e)); }
+            }
+        }
+    }
+    let lane3 = |s: &str| -> [u64; 3] {
+        let q: Vec<u64> = s.split(',').map(|x| x.trim().parse().unwrap()).collect();
+        [q[0], q[1], q[2]]
+    };
+    let lz = lane3(&zeta_s);
+    let la = lane3(&alpha_s);
+    let efl = |l: [u64; 3]| -> EF { <EF as BasedVectorSpace<Val>>::from_basis_coefficients_fn(|i| Val::from_u64(l[i])) };
+    let zeta = efl(lz);
+    let alpha = efl(la);
+
+    // field constants (the JS modeln's vk derivation)
+    let is = &shape.instances[0];
+    let log_n = is.log_n;
+    let n = 1u64 << log_n;
+    let num_c = is.num_chunks;
+    let log_c = num_c.trailing_zeros() as usize;
+    let log_qd = is.degree_bits + log_c - shape.zk as usize;
+    let chunk_log = log_qd - log_c;
+    assert_eq!(chunk_log, log_n, "chunk size differs from n");
+    const PM1: u64 = 0xFFFF_FFFF_0000_0000; // the Goldilocks order minus one
+    let g2 = |l: usize| -> Val {
+        let (mut r, mut b, mut e) = (Val::from_u64(1), Val::from_u64(7), PM1 >> l);
+        while e > 0 { if e & 1 == 1 { r = r * b; } b = b * b; e >>= 1; }
+        r
+    };
+    let powv = |b: Val, e: u64| -> Val {
+        let (mut r, mut b, mut e) = (Val::from_u64(1), b, e);
+        while e > 0 { if e & 1 == 1 { r = r * b; } b = b * b; e >>= 1; }
+        r
+    };
+    let powe = |b: EF, e: u64| -> EF {
+        let (mut r, mut b, mut e) = (EF::from_u64(1), b, e);
+        while e > 0 { if e & 1 == 1 { r = r * b; } b = b * b; e >>= 1; }
+        r
+    };
+    let g_q = g2(log_qd);
+    let shifts: Vec<Val> = (0..num_c).map(|k| Val::from_u64(7) * powv(g_q, k as u64)).collect();
+    let kc: Vec<Val> = shifts.iter().map(|s| powv(*s, 1u64 << chunk_log).inverse()).collect();
+    let zp_const: Vec<Val> = (0..num_c).map(|k| {
+        let mut a = Val::from_u64(1);
+        for j in 0..num_c { if j != k { a = a * (powv(shifts[k], 1u64 << chunk_log) * kc[j] - Val::from_u64(1)).inverse(); } }
+        a
+    }).collect();
+
+    // periodic columns: the DFT conversion + the zeta^(2^(logN-lm)) Horner (the JS per[])
+    let dag = &v["dag"][0]; // the vector carries one exported DAG per instance
+    let per: Vec<EF> = dag["periodic_columns"].as_array().unwrap().iter().map(|col| {
+        let cols: Vec<u64> = col.as_array().unwrap().iter().map(|x| x.as_str().unwrap().parse().unwrap()).collect();
+        let m = cols.len();
+        let lm = m.trailing_zeros() as usize;
+        let wi = g2(lm).inverse();
+        let mi = Val::from_u64(m as u64).inverse();
+        let coefs: Vec<Val> = (0..m).map(|k| {
+            let mut a = Val::from_u64(0);
+            for j in 0..m { a = a + Val::from_u64(cols[j]) * powv(wi, (j * k) as u64); }
+            a * mi
+        }).collect();
+        let y = powe(zeta, 1u64 << (log_n - lm));
+        let mut acc = EF::from_u64(0);
+        for k in (0..m).rev() { acc = acc * y + EF::from_u64(coefs[k].as_canonical_u64()); }
+        acc
+    }).collect();
+
+    // publics
+    let mut pis: Vec<u64> = Vec::new();
+    for x in v["public_values"].as_array().unwrap() {
+        if let Some(a) = x.as_array() { for s in a { pis.push(s.as_str().unwrap().parse().unwrap()); } }
+        else { pis.push(x.as_str().unwrap().parse().unwrap()); }
+    }
+
+    // selectors + the DAG eval (the multiplied-through convention, up-scaling by Dd)
+    let z_n = powe(zeta, n);
+    let zh = z_n - EF::from_u64(1);
+    let d1 = zeta - EF::from_u64(1);
+    let d2 = zeta - EF::from_u64(g2(log_n).inverse().as_canonical_u64()); // the last-row point is g^(n-1) = inv(g)
+    let dd = d1 * d2;
+    let nodes = dag["nodes"].as_array().unwrap();
+    let mut scale = vec![0usize; nodes.len()];
+    let mut val = vec![EF::from_u64(0); nodes.len()];
+    let ui = |nd: &Value, k: &str| nd[k].as_u64().unwrap() as usize;
+    for (k, nd) in nodes.iter().enumerate() {
+        let op = nd["op"].as_str().unwrap();
+        let x = match op {
+            "main" => ood[(if ui(nd, "row") == 0 { ov_tl } else { ov_tn }) + ui(nd, "col")],
+            "periodic" => per[ui(nd, "col")],
+            "public" => EF::from_u64(pis[ui(nd, "col")]),
+            "const" => EF::from_u64(nd["v"].as_str().unwrap().parse::<u64>().unwrap()),
+            "is_first_row" => { scale[k] = 1; zh * d2 }
+            "is_last_row" => { scale[k] = 1; zh * d1 }
+            "is_transition" => { scale[k] = 1; dd * d2 }
+            "add" => {
+                let (a, b) = (ui(nd, "a"), ui(nd, "b"));
+                scale[k] = scale[a].max(scale[b]);
+                let mut x = val[a]; for _ in 0..(scale[k] - scale[a]) { x = x * dd; }
+                let mut y = val[b]; for _ in 0..(scale[k] - scale[b]) { y = y * dd; }
+                x + y
+            }
+            "sub" => {
+                let (a, b) = (ui(nd, "a"), ui(nd, "b"));
+                scale[k] = scale[a].max(scale[b]);
+                let mut x = val[a]; for _ in 0..(scale[k] - scale[a]) { x = x * dd; }
+                let mut y = val[b]; for _ in 0..(scale[k] - scale[b]) { y = y * dd; }
+                x - y
+            }
+            "mul" => { let (a, b) = (ui(nd, "a"), ui(nd, "b")); scale[k] = scale[a] + scale[b]; val[a] * val[b] }
+            "neg" => { let a = ui(nd, "a"); scale[k] = scale[a]; -val[a] }
+            _ => panic!("DAG op {op} at node {k}"),
+        };
+        val[k] = x;
+    }
+    let constraints = dag["constraints"].as_array().unwrap();
+    let max_scale = constraints.iter().map(|c| scale[c["node"].as_u64().unwrap() as usize]).max().unwrap();
+    let up = |x: EF, k: usize| -> EF { let mut y = x; for _ in 0..k { y = y * dd; } y };
+    let mut lhs = EF::from_u64(0);
+    for c in constraints {
+        let cn = c["node"].as_u64().unwrap() as usize;
+        lhs = lhs * alpha + up(val[cn], max_scale - scale[cn]);
+    }
+    // the quotient side: zpConst/kc + the EF-basis chunk recomb
+    let x_gen = <EF as BasedVectorSpace<Val>>::from_basis_coefficients_fn(|i| if i == 1 { Val::from_u64(1) } else { Val::from_u64(0) });
+    let x2 = x_gen * x_gen;
+    let mut q = EF::from_u64(0);
+    for k in 0..num_c {
+        let mut zp = EF::from_u64(zp_const[k].as_canonical_u64());
+        for j in 0..num_c { if j != k { zp = zp * (z_n * EF::from_u64(kc[j].as_canonical_u64()) - EF::from_u64(1)); } }
+        let rc = ood[ov_ch[k]] + ood[ov_ch[k] + 1] * x_gen + ood[ov_ch[k] + 2] * x2;
+        q = q + zp * rc;
+    }
+    let rhs = up(q * zh, max_scale);
+    let lanes = |e: &EF| -> String {
+        <EF as BasedVectorSpace<Val>>::as_basis_coefficients_slice(e).iter().map(|x| x.as_canonical_u64().to_string()).collect::<Vec<_>>().join(",")
+    };
+    if dump {
+        for (k, nd) in nodes.iter().enumerate() {
+            println!("node {k} {} s{} {}", nd["op"].as_str().unwrap(), scale[k], lanes(&val[k]));
+        }
+        println!("per: {:?}", per.iter().map(lanes).collect::<Vec<_>>());
+        println!("sel zh/dd: {}/{}", lanes(&zh), lanes(&dd));
+        for k in 0..num_c { println!("chunk {k}: {} zp: {}", lanes(&ood[ov_ch[k]]), zp_const[k].as_canonical_u64()); }
+    }
+    println!("ood values: {} (ov tl {ov_tl} tn {ov_tn} ch {ov_ch:?})", ood.len());
+    println!("RUST dag-ood LHS: {}", lanes(&lhs));
+    println!("RUST dag-ood RHS: {}", lanes(&rhs));
+    println!("RUST dag-ood MATCH: {}", lhs == rhs);
+    if p3 {
+        // the REAL AIR through p3's own VerifierConstraintFolder: the t-9/Q100 statement's
+        // eval with the decoded claims + the tap-verified challenges, in p3's convention
+        // (the raw selectors, no Dd multiplication; acc == q*zh iff the identity holds).
+        let c = case(v["case"].as_str().unwrap(), v["shift"].as_u64().unwrap_or(0) as usize);
+        let air = &c.airs[0];
+        let log_nc = c.log_heights[0];
+        let dom = TwoAdicMultiplicativeCoset::<Val>::new(Val::ONE, log_nc).unwrap();
+        let sels = dom.selectors_at_point(zeta);
+        let per_air: Vec<EF> = <TestAir as BaseAir<Val>>::periodic_columns(air).iter()
+            .map(|col| dom.evaluate_periodic_column_at(col, zeta)).collect();
+        let tl: Vec<EF> = (0..is.width).map(|i| ood[ov_tl + i]).collect();
+        let tn: Vec<EF> = (0..is.width).map(|i| ood[ov_tn + i]).collect();
+        let main = VerticalPair::new(RowMajorMatrixView::new_row(&tl), RowMajorMatrixView::new_row(&tn));
+        let pre = VerticalPair::new(RowMajorMatrixView::<EF>::new_row(&[]), RowMajorMatrixView::<EF>::new_row(&[]));
+        let pw = RowWindow::from_two_rows(pre.top.values, pre.bottom.values);
+        let inner = VerifierConstraintFolder::<Cfg> {
+            main, preprocessed: pre, preprocessed_window: pw,
+            periodic_values: &per_air, public_values: &c.pvs[0],
+            is_first_row: sels.is_first_row, is_last_row: sels.is_last_row, is_transition: sels.is_transition,
+            alpha, accumulator: EF::ZERO,
+        };
+        let mut folder = VerifierConstraintFolderWithLookups::<Cfg> {
+            inner,
+            permutation: VerticalPair::new(RowMajorMatrixView::<EF>::new_row(&[]), RowMajorMatrixView::<EF>::new_row(&[])),
+            permutation_challenges: &[], permutation_values: &[],
+        };
+        air.eval(&mut folder);
+        let p3_acc = folder.inner.accumulator;
+        let inv_dd = dd.inverse();
+        let mut scaled = lhs; for _ in 0..max_scale { scaled = scaled * inv_dd; }
+        println!("P3 real-AIR acc: {}", lanes(&p3_acc));
+        println!("q*zh (the expected acc): {}", lanes(&(q * zh)));
+        println!("P3 identity (acc == q*zh): {}", p3_acc == q * zh);
+        println!("DAG lhs*inv(Dd)^maxScale: {}", lanes(&scaled));
+        println!("scaled lhs == p3 acc: {}", scaled == p3_acc);
+        println!("per dag == per air: {}", per == per_air);
+        let pis_case: Vec<u64> = c.pvs[0].iter().map(|x| x.as_canonical_u64()).collect();
+        println!("pvs case == pvs vector: {}", pis_case == pis);
+        // p3's own quotient recombination: the verifier's exact chunk-domain construction
+        // (natural -> disjoint -> split -> zk-double), the prefix/suffix zps, per chunk.
+        let set: Params = serde_json::from_value(v["set"].clone()).unwrap();
+        let seed_v = v["seed"].as_u64().unwrap_or(0);
+        let (p3q, per_chunk) = with_cfg!(&set, seed_v, |config| {
+            // the recombination uses the PRE-randomization disjoint chunk cosets (the verifier
+            // returns `quotient_domains` = split_domains(n_chunks), NOT the zk-doubled openings)
+            let ext_dom = nat_dom(&config, 1usize << is.degree_bits);
+            let qdom = ext_dom.try_create_disjoint_domain(1usize << (is.degree_bits + log_c - shape.zk as usize)).unwrap();
+            let zdoms: Vec<_> = qdom.split_domains(num_c);
+            let vanish: Vec<EF> = zdoms.iter().map(|d| d.vanishing_poly_at_point(zeta)).collect();
+            let mut prefix = EF::ONE;
+            let mut zps: Vec<EF> = vanish.iter().map(|&z| { let b = prefix; prefix = prefix * z; b }).collect();
+            let mut suffix = EF::ONE;
+            for (zp, &z) in zps.iter_mut().zip(&vanish).rev() { *zp = *zp * suffix; suffix = suffix * z; }
+            for (k, zp) in zps.iter_mut().enumerate() {
+                let mut den = Val::ONE;
+                for (j, d) in zdoms.iter().enumerate() { if j != k { den = den * d.vanishing_poly_at_point(zdoms[k].first_point()); } }
+                *zp = *zp * EF::from_u64(den.inverse().as_canonical_u64());
+            }
+            let mut tot = EF::ZERO;
+            let mut per_chunk = Vec::new();
+            for k in 0..num_c {
+                let rc = ood[ov_ch[k]] + ood[ov_ch[k] + 1] * x_gen + ood[ov_ch[k] + 2] * x2;
+                tot = tot + zps[k] * rc;
+                let mut zpm = EF::from_u64(zp_const[k].as_canonical_u64());
+                for j in 0..num_c { if j != k { zpm = zpm * (z_n * EF::from_u64(kc[j].as_canonical_u64()) - EF::from_u64(1)); } }
+                per_chunk.push((zps[k] * rc, zpm * rc));
+            }
+            (tot, per_chunk)
+        });
+        println!("P3 chunk-domain quotient: {}", lanes(&p3q));
+        println!("my q (model recombination): {}", lanes(&q));
+        println!("p3 quotient == my q: {}", p3q == q);
+        for k in 0..num_c {
+            println!("chunk {k}: p3 {} | mine {}", lanes(&per_chunk[k].0), lanes(&per_chunk[k].1));
+        }
+    }
+    if verify {
+        // THE REAL THING: Plonky3's own verify_batch on the decoded proof, with the sample tap
+        // armed — the logged popped bytes give the REAL alpha/zeta (and every later challenge).
+        let c2 = case(v["case"].as_str().unwrap(), v["shift"].as_u64().unwrap_or(0) as usize);
+        let set: Params = serde_json::from_value(v["set"].clone()).unwrap();
+        let seed_v = v["seed"].as_u64().unwrap_or(0);
+        let zk = set.zk as usize;
+        let degs: Vec<usize> = c2.log_heights.iter().map(|l| l + zk).collect();
+        with_cfg!(&set, seed_v, |config| {
+            let pd = ProverData::from_airs_and_degrees(&config, &c2.airs, &degs).expect("setup");
+            let proof: BatchProof<_> = serde_json::from_value(tree.clone()).expect("serde");
+            STAP.with(|t| *t.borrow_mut() = Some(Vec::new()));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                verify_batch(&config, &c2.airs, &proof, &c2.pvs, &pd.common)
+            }));
+            let samples = STAP.with(|t| t.borrow_mut().take()).unwrap_or_default();
+            let ok = matches!(&r, Ok(Ok(())));
+            println!("REAL verify_batch on the decoded proof: {}", ok);
+            if let Ok(Err(e)) = &r { println!("  err: {e:?}"); }
+            println!("popped bytes: {}", samples.len());
+            for (i, w) in samples.chunks(8).enumerate() {
+                if w.len() == 8 {
+                    let mut u = [0u8; 8];
+                    u.copy_from_slice(w);
+                    println!("  sample u64[{}] = {} (pop order)", i, u64::from_le_bytes(u));
+                }
+            }
+        });
+    }
+    if lhs != rhs { std::process::exit(1); }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -920,6 +1257,19 @@ fn main() {
         Some("pair") => cmd_pair(&args[2..]),
         Some("accept") => cmd_accept(&args[2..]),
         Some("check") => cmd_check(&args[2..]),
+        Some("decode-dump") => {
+            // debug (Q100 step 7): decode one vector's proof and dump the JSON tree
+            let f = arg(&args[2..], "--vector").expect("--vector");
+            let v: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+            let set: Params = serde_json::from_value(v["set"].clone()).unwrap();
+            let shape: Shape = serde_json::from_value(v["shape"].clone()).unwrap();
+            let bytes = unhex(v["proof_hex"].as_str().unwrap());
+            match decode(&bytes, &shape) {
+                Ok(tree) => { std::fs::write("/tmp/decoded-proof.json", serde_json::to_string_pretty(&tree).unwrap()).unwrap(); println!("decoded OK -> /tmp/decoded-proof.json"); }
+                Err(e) => { println!("decode: {e}"); std::process::exit(1); }
+            }
+        }
+        Some("dag-ood") => cmd_dag_ood(&args[2..]),
         Some("s2") => match args.get(2).map(String::as_str) {
             Some("selftest") => s2::cmd_selftest(&args[3..]),
             Some("mutate") => s2::cmd_mutate(&args[3..]),

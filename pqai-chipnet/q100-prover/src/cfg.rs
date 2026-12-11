@@ -171,7 +171,7 @@ impl CryptographicHasher<u64, [u64; 5]> for NodeH40 {
 }
 
 pub type Compress40 = CompressionFunctionFromHasher<NodeH40, 2, 5>;
-pub type Challenger40 = SerializingChallenger64<Val, HashChallenger<u8, TapH40, 40>>;
+pub type Challenger40 = SerializingChallenger64<Val, TapHashChallenger40>;
 
 pub type ValMmcs40 = MerkleTreeMmcs<Val, u64, LeafH40, Compress40, 2, 5>;
 pub type Pcs40 = TwoAdicFriPcs<Val, Dft, ValMmcs40, ExtensionMmcs<Val, EF, ValMmcs40>>;
@@ -221,11 +221,54 @@ pub fn challenger() -> Challenger {
 /// hash carries it — observed before the shape bindings, the commitments, and the 14 public
 /// values. The DS is never an AIR public value (the statement is identical for both proofs
 /// of a pair); 8-byte LE, the same serialization a field element observes as.
+thread_local! {
+    /// The sample log (Q100 step 7): every byte the challenger POPS during a verify, in pop
+    /// order, when armed. The hash-input tap (TAP) pins the digest chain; this pins the
+    /// SAMPLES — the two together determine every challenge exactly.
+    pub static STAP: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The sample-logging inner challenger: delegates to the HashChallenger, records every popped
+/// byte into STAP. Semantics identical (the flush/observe side is untouched); inert unless armed.
+pub struct TapHashChallenger40(pub HashChallenger<u8, TapH40, 40>);
+
+impl p3_challenger::CanObserve<u8> for TapHashChallenger40 {
+    fn observe(&mut self, value: u8) {
+        self.0.observe(value);
+    }
+}
+
+impl p3_challenger::CanSample<u8> for TapHashChallenger40 {
+    fn sample(&mut self) -> u8 {
+        let b = self.0.sample();
+        STAP.with(|t| {
+            if let Some(v) = t.borrow_mut().as_mut() {
+                v.push(b);
+            }
+        });
+        b
+    }
+}
+
+impl Clone for TapHashChallenger40 {
+    fn clone(&self) -> Self {
+        TapHashChallenger40(self.0.clone())
+    }
+}
+
+impl core::fmt::Debug for TapHashChallenger40 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("TapHashChallenger40").finish()
+    }
+}
+
+impl p3_challenger::ByteGrindingChallenger for TapHashChallenger40 {}
+
 pub fn challenger40(ds: u64) -> Challenger40 {
-    SerializingChallenger64::new(HashChallenger::new(
+    SerializingChallenger64::new(TapHashChallenger40(HashChallenger::new(
         Val::from_u64(ds).to_unique_u64().to_le_bytes().to_vec(),
         TapH40,
-    ))
+    )))
 }
 
 fn fri_params<M>(s: &Params, mmcs: M) -> p3_fri::FriParameters<M> {

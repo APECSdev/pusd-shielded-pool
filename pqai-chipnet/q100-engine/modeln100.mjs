@@ -258,7 +258,7 @@ export function transcriptN(vk, pr, pis, ds) {
     pp = mk(H(pp.d, pr.permCap, pr.TERM));
   }
   t.alpha = pp.ext();
-  pp = new Pop(H(pp.d, pr.quotCap, ...(vk.zk ? [pr.randCap] : [])), t.hashes);
+  pp = new Pop(H(pp.d, pr.quotCap, ...(vk.zk ? [pr.randCap] : [])), t.hashes, Hf, vk.h);
   t.zeta = pp.ext();
   const dp = H(pp.d, vk.SO.pcs, pr.OOD);
   pp = vk.bpow ? pow(dp, pr.BPOW, vk.bpow) : mk(dp);

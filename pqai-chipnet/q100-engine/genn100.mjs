@@ -173,7 +173,18 @@ export function makeGenN(vk, stmt, opts = {}) {
       S.pick('ROOTS'); S.raw([...(off ? [off, 'SPLIT', 'NIP'] : []), ...(to === 'end' ? [] : [vk.capB[name], 'SPLIT', 'DROP'])], 1, [out]);
     };
     // batch seed ‖ degree_bits ‖ main cap ‖ public values ‖ [preprocessed cap]
-    if (comp) { S.push(le8(BigInt(opts.ds ?? 0)), 'd'); S.push(vk.SO.batch, 'x'); S.raw(['CAT'], 2, ['d']); } else S.push(vk.SO.batch, 'd');
+    // Q100 row 8 (opts.pairDs): ONE program serves both runs, so the DS cannot be a baked constant — it is
+    // derived AT RUNTIME from input 0's thread token: the minting baton (33-B category) -> slot 0; otherwise the
+    // commitment's first byte = the slot; ds = slot >> 1 (slots 0/1 -> 0, 2/3 -> 1). The non-pair emit is the
+    // constant push, byte-identical to the t-8 path (GATE 1).
+    if (comp && opts.pairDs) {
+      // ONE raw for the whole derivation: the net stack effect is exactly +1 (the ds8), so ONE 'd' name — a second
+      // raw with outs ['d'] would add a PHANTOM stack entry and shift every downstream roll depth by one (the
+      // measured "requested depth == stack depth" failure class).
+      S.raw([0, 'UTXOTOKENCATEGORY', 'SIZE', 'NIP', 33, 'NUMEQUAL', 'IF', 0, 'ELSE', 0, 'UTXOTOKENCOMMITMENT', 1, 'SPLIT', 'DROP', 'BIN2NUM', 'ENDIF',
+             1, 'RSHIFTNUM', 8, 'NUM2BIN'], 0, ['d']);
+      S.push(vk.SO.batch, 'x'); S.raw(['CAT'], 2, ['d']);
+    } else if (comp) { S.push(le8(BigInt(opts.ds ?? 0)), 'd'); S.push(vk.SO.batch, 'x'); S.raw(['CAT'], 2, ['d']); } else S.push(vk.SO.batch, 'd');
     capSlice('trace', 'x'); S.raw(['CAT'], 2, ['d']);
     if (pool) {
       if (stmt.root === 'witness') S.roll('ROOT'); else S.push(Buffer.concat(stmt.root.map(le8)), 'x');

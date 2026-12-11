@@ -47,11 +47,21 @@ export function buildA(vk, pis, plan, opts = {}) {
   void pis;   // Track 9: the program does not depend on the statement (ROOT is a witness)
   const stmt = {mode: 'pool', root: 'witness', ctx: 'witness'};
   const W = !!plan.w;
+  // Q100 row 8 — THE PAIR PLAN (plan.pair, T = 4): one R, four slots. kind 0 = the A-opener (ds 0, holds the
+  // baton, verifies proof A, mints NFT_1A = 1|SHA(TTAG|G_A|1) and the STATEMENT RECEIPT NFT_2B =
+  // 2|SHA(TTAG|ROOT|NF|CTXW|2)); kind 1 = the A-tail (G_A-checked); kind 2 = the B-opener (ds 1, checks the
+  // receipt against ITS OWN statement -> THE ON-CHAIN A=B BINDING, holds the baton at its LAST input, verifies
+  // proof B, mints NFT_3B = 3|SHA(TTAG|G_B|3)); kind 3 = the B-tail (G_B-checked, ctxCode, the W slot). The
+  // receipt chain forces: A's statement = B's statement (an honest proof of a foreign statement cannot be had
+  // without a witness, so the pair costs two forgeries); the DS is BAKED PER SLOT (0/0/1/1), so the same proof
+  // cannot run twice (the PoW binds its own transcript).
+  const PAIR = !!plan.pair;
+  if (PAIR && plan.txs.length !== 4) throw new Error('plan.pair: exactly 4 transactions');
   // Track 9 S4: the pool's W category (internal order) that the final HEAD pins at the W slot (default: S1's test
   // category, w/wtx.mjs CATEGORY)
   const WCAT = W ? Buffer.from(plan.wCategory ?? W_TEST_CATEGORY) : null;
   if (W && WCAT.length !== 32) throw new Error('plan.wCategory: 32 B');
-  const g = makeGenN(vk, stmt, {...opts, keepG: true, ds: plan.ds ?? 0});
+  const g = makeGenN(vk, stmt, {...opts, keepG: true, ds: plan.ds ?? 0, pairDs: PAIR && opts.pairDs !== false});   // opts.pairDs === false: the bisect override (the constant seeding)
   const {D, h, Q, F, fns, defFn, mark, tblFn} = g;
   const I = vk.inst[0], e8 = 8 * D, NR = vk.logArities.length;
   const zeta = names('ze', D), alpha = names('al', D);
@@ -80,6 +90,33 @@ export function buildA(vk, pis, plan, opts = {}) {
     return (F[key] = defFn(key, s.bytes()));
   };
   const parseHead = (S) => S.raw([parser('PARSE_H', 0, hItems), 'INVOKE'], 0, hNames);
+  // Q100 row 8 — the statement receipt: SHA256(TTAG | ROOT | NF | CTXW | 2) recomputed from input 0's own HEAD
+  // tail (the items the transcript absorbed — after trn they are gone, so re-read the bytecode). Used by the
+  // A-opener (the mint check on output 2) and the B-opener (the spend check on input 0): together they force
+  // proof A's statement == proof B's statement ON CHAIN.
+  const receipt = (S) => {
+    if (!F.RCPT) {
+      const r = new Stk([]);
+      const tailLen = (h + 1) * 2 + 33;
+      r.raw([0, 'INPUTBYTECODE', 'SIZE', tailLen, 'SUB', 'SPLIT', 'NIP'], 0, ['T']);
+      // the W covenant's own tail-parse pattern: front extraction, the items accumulate BELOW, the tail stays on top
+      for (const [name, len] of [['ROOT', h], ['NF', h], ['CTXW', 32]]) {
+        const last = name === 'CTXW';
+        r.raw([1, 'SPLIT', 'SWAP', Uint8Array.of(len === h ? (h === 40 ? 0x28 : 0x20) : 0x20), 'EQUALVERIFY'], 1, [last ? name : 'T']);
+        if (!last) r.raw([len, 'SPLIT'], 1, [name, 'T']);
+      }
+      if (r.st.join() !== 'ROOT,NF,CTXW') throw new Error('receipt parse: ' + r.st.join());
+      // OP_CAT pops x (the top) and y, pushing y || x — the stack [ROOT, NF, CTXW] folds RIGHT-TO-LEFT with no
+      // rolls (rolling first inverts the pair order — the measured receipt-mismatch class)
+      r.raw([Uint8Array.of(2), 'CAT'], 1, ['TD']);     // TD = CTXW || 2
+      r.raw(['CAT'], 2, ['TD']);                       // TD = NF || CTXW || 2
+      r.raw(['CAT'], 2, ['TD']);                       // TD = ROOT || NF || CTXW || 2
+      r.raw([TTAG, 'SWAP', 'CAT', 'SHA256', Uint8Array.of(2), 'SWAP', 'CAT'], 1, ['RC']);
+      if (r.st.join() !== 'RC') throw new Error('receipt contract [] -> [RC]; got ' + r.st.join());
+      F.RCPT = defFn('RCPT', r.bytes());
+    }
+    S.raw([F.RCPT, 'INVOKE'], 0, ['RC']);
+  };
   const parseFin = (S) => S.raw([parser('PARSE_F', FIN_IN, fItems), 'INVOKE'], 0, ['FIN', 'TBL']);
   // transcript: ROOT lanes (< p), NF lanes (< p), CTX lanes (< 2^56), then the S5 transcript (keeps ROOTS OOD FROOTS
   // FIN; G kept)
@@ -187,7 +224,7 @@ export function buildA(vk, pis, plan, opts = {}) {
     mark(S, 'entry');
     trn(S);
     mark(S, 'transcript');
-    if (kind === 0) {
+    if (kind === 0 || (PAIR && kind === 2)) {
       // the CODE inputs' accumulators: the last push of their unlocking (0x18 ‖ 24 bytes; they pin DEPTH 2 and its size)
       for (let j = 1; j <= nc; j++) S.raw([j, 'INPUTBYTECODE', 'SIZE', 25, 'SUB', 'SPLIT', 'NIP', 1, 'SPLIT', 'SWAP', Uint8Array.of(0x18), 'EQUALVERIFY', F.RDV, 'INVOKE'], 0, names(`ac${j}_`, D));
       const b = new PB(D, F);
@@ -219,13 +256,58 @@ export function buildA(vk, pis, plan, opts = {}) {
       let lhs = null;
       parts.forEach(([, hi], j) => { const e = vk.C - hi; const t = e ? b.mul(names(`ac${j + 1}_`, D), apow(e)) : names(`ac${j + 1}_`, D); lhs = lhs ? b.add(lhs, t) : t; });
       lhs.forEach((x, c) => b.chk(chk('NUMEQUALVERIFY', V(x), V(rhs[c]))));
+      if (process.env.SLP_DUMP) console.log('SLP stack:', JSON.stringify(S.st));
       compileSlp(S, b.prog, {keep: S.st.filter((x) => !/^(ac\d|qc\d)/.test(x))});
       mark(S, 'air');
     }
     if (thread) {
       const CAT = thread.category;
       const commit = (k) => { S.pick('G'); S.raw([TTAG, 'SWAP', 'CAT', Uint8Array.of(k), 'CAT', 'SHA256', Uint8Array.of(k), 'SWAP', 'CAT'], 1, ['TD']); };
-      if (kind === 0) {
+      if (PAIR) {
+        const CAT02 = Buffer.concat([CAT, Uint8Array.of(2)]);
+        const atR = (k) => S.raw([k, 'OUTPUTBYTECODE', 'INPUTINDEX', 'UTXOBYTECODE', 'EQUALVERIFY'], 0);
+        if (kind === 0) {
+          // the A-opener: in0 = the baton; out0 = the baton at R; out1 = NFT_1A = 1|SHA(TTAG|G_A|1) (G-checked);
+          // out2 = NFT_2B = 2|SHA(TTAG|ROOT|NF|CTXW|2) (the statement receipt, mint-checked against THIS tx's
+          // own verified statement); outputs >= 3 tokenless.
+          S.raw([0, 'UTXOTOKENCATEGORY', CAT02, 'EQUALVERIFY'], 0);
+          S.raw([0, 'OUTPUTTOKENCATEGORY', CAT02, 'EQUALVERIFY'], 0); atR(0);
+          S.raw([1, 'OUTPUTTOKENCATEGORY', CAT, 'EQUALVERIFY'], 0); atR(1);
+          commit(1); S.raw([1, 'OUTPUTTOKENCOMMITMENT', 'EQUALVERIFY'], 1);
+          S.raw([2, 'OUTPUTTOKENCATEGORY', CAT, 'EQUALVERIFY'], 0); atR(2);
+          receipt(S); S.raw([2, 'OUTPUTTOKENCOMMITMENT', 'EQUALVERIFY'], 1);
+          S.raw(['TXOUTPUTCOUNT', 3, 'GREATERTHAN', 'IF', 'TXOUTPUTCOUNT', '1SUB', 'BEGIN', 'DUP', 'OUTPUTTOKENCATEGORY', 0, 'EQUALVERIFY', '1SUB', 'DUP', 3, 'LESSTHAN', 'UNTIL', 'DROP', 'ENDIF'], 0);
+        } else if (kind === 1) {
+          // the A-tail: in0 = NFT_1A (G_A' re-derived must equal the minted commitment); inputs 1.. tokenless;
+          // outputs tokenless (the carriers for the B-run).
+          S.raw([0, 'UTXOTOKENCATEGORY', CAT, 'EQUALVERIFY'], 0);
+          commit(1); S.raw([0, 'UTXOTOKENCOMMITMENT', 'EQUALVERIFY'], 1);
+          S.raw(['TXINPUTCOUNT', 1, 'SUB', 'BEGIN', 'DUP', 'UTXOTOKENCATEGORY', 0, 'EQUALVERIFY', '1SUB', 'DUP', 'NOT', 'UNTIL', 'DROP'], 0);
+          S.raw(['TXOUTPUTCOUNT', 'BEGIN', '1SUB', 'DUP', 'OUTPUTTOKENCATEGORY', 0, 'EQUALVERIFY', 'DUP', 'NOT', 'UNTIL', 'DROP'], 0);
+        } else if (kind === 2) {
+          // the B-opener: in0 = NFT_2B — the receipt recomputed from THIS tx's OWN statement must equal the
+          // commitment minted by the A-opener (THE A=B BINDING); the LAST input = the baton; out0 = the baton at
+          // R; out1 = NFT_3B = 3|SHA(TTAG|G_B|3) (G-checked); inputs 1..n-2 and outputs >= 2 tokenless.
+          S.raw([0, 'UTXOTOKENCATEGORY', CAT, 'EQUALVERIFY'], 0);
+          receipt(S); S.raw([0, 'UTXOTOKENCOMMITMENT', 'EQUALVERIFY'], 1);
+          S.raw(['TXINPUTCOUNT', 1, 'SUB', 'UTXOTOKENCATEGORY', CAT02, 'EQUALVERIFY'], 0);
+          S.raw(['TXINPUTCOUNT', 2, 'SUB', 'BEGIN', 'DUP', 'UTXOTOKENCATEGORY', 0, 'EQUALVERIFY', '1SUB', 'DUP', 'NOT', 'UNTIL', 'DROP'], 0);
+          S.raw([0, 'OUTPUTTOKENCATEGORY', CAT02, 'EQUALVERIFY'], 0); atR(0);
+          S.raw([1, 'OUTPUTTOKENCATEGORY', CAT, 'EQUALVERIFY'], 0); atR(1);
+          commit(3); S.raw([1, 'OUTPUTTOKENCOMMITMENT', 'EQUALVERIFY'], 1);
+          S.raw(['TXOUTPUTCOUNT', 2, 'GREATERTHAN', 'IF', 'TXOUTPUTCOUNT', '1SUB', 'BEGIN', 'DUP', 'OUTPUTTOKENCATEGORY', 0, 'EQUALVERIFY', '1SUB', 'DUP', 2, 'LESSTHAN', 'UNTIL', 'DROP', 'ENDIF'], 0);
+        } else {
+          // the B-tail (final): in0 = NFT_3B (G_B' re-derived); the ctxCode + the W rules (the wHere path);
+          // inputs 1..n-2 tokenless; the W input = WCAT||0x01, prefix 0x57; out0 = the W state (not thread CAT).
+          S.raw([0, 'UTXOTOKENCATEGORY', CAT, 'EQUALVERIFY'], 0);
+          commit(3); S.raw([0, 'UTXOTOKENCOMMITMENT', 'EQUALVERIFY'], 1);
+          S.raw(['TXINPUTCOUNT', 2, 'SUB', 'BEGIN', 'DUP', 'UTXOTOKENCATEGORY', 0, 'EQUALVERIFY', '1SUB', 'DUP', 'NOT', 'UNTIL', 'DROP'], 0);
+          S.raw(['TXOUTPUTCOUNT', 'BEGIN', '1SUB', 'DUP', 'OUTPUTTOKENCATEGORY', 0, 'EQUALVERIFY', 'DUP', 1, 'NUMEQUAL', 'UNTIL', 'DROP'], 0);
+          S.raw([0, 'OUTPUTTOKENCATEGORY', 'SIZE', 'IF', 32, 'SPLIT', 'DROP', 'ENDIF', CAT, 'EQUAL', 'NOT', 'VERIFY'], 0);
+          S.raw(['TXINPUTCOUNT', '1SUB', 'DUP', 'UTXOTOKENCATEGORY', Buffer.concat([WCAT, Uint8Array.of(1)]), 'EQUALVERIFY',
+            'UTXOTOKENCOMMITMENT', 1, 'SPLIT', 'DROP', Uint8Array.of(0x57), 'EQUALVERIFY'], 0);
+        }
+      } else if (kind === 0) {
         S.raw([0, 'UTXOTOKENCATEGORY', Buffer.concat([CAT, Uint8Array.of(2)]), 'EQUALVERIFY'], 0);
         S.raw([0, 'OUTPUTTOKENCATEGORY', Buffer.concat([CAT, Uint8Array.of(2)]), 'EQUALVERIFY', 0, 'OUTPUTBYTECODE', 'INPUTINDEX', 'UTXOBYTECODE', 'EQUALVERIFY'], 0);
         for (let k = 1; k < T; k++) {
@@ -471,19 +553,21 @@ export function buildA(vk, pis, plan, opts = {}) {
     defFn('F8', asm(OPS.F4, 'INVOKE', 'DROP', OPS.F4, 'INVOKE'), OPS.F8);
     defFn('F16', asm(OPS.F8, 'INVOKE', 'DROP', OPS.F8, 'INVOKE'), OPS.F16);
   }
+  const inCount = plan.txs.map((tx, k) => QRY0 + tx.qry.length + (W && k === T - 1 ? 1 : 0) + (PAIR && k === 2 ? 1 : 0));
   const roleFn = (kind, index, body) => { fns.set(`ROLE${kind}_${index}`, {id: ROLE_BASE + 100 * kind + index, body: Uint8Array.from(body)}); };
   const idFIN = defFn('FINR', finRole());
   const idQRY = defFn('QROLE', qryRole());
   const codeRoles = parts.map((_, j) => defFn('CODE' + (j + 1), codeRole(j + 1)));
   plan.txs.forEach((tx, kind) => {
+    const opener = kind === 0 || (PAIR && kind === 2);
     roleFn(kind, 0, headRole(kind));
-    for (let i = 1; i <= nc; i++) roleFn(kind, i, kind === 0 ? asm(codeRoles[i - 1], 'INVOKE') : (PADW ? asm('DEPTH', 2, 'NUMEQUALVERIFY', '2DROP', 1) : asm('DEPTH', 1, 'NUMEQUALVERIFY', 'DROP', 1)));
+    for (let i = 1; i <= nc; i++) roleFn(kind, i, opener ? asm(codeRoles[i - 1], 'INVOKE') : (PADW ? asm('DEPTH', 2, 'NUMEQUALVERIFY', '2DROP', 1) : asm('DEPTH', 1, 'NUMEQUALVERIFY', 'DROP', 1)));
     roleFn(kind, FIN_IN, asm(idFIN, 'INVOKE'));
     tx.qry.forEach(([lo, hi], j) => roleFn(kind, QRY0 + j, asm(lo, hi, idQRY, 'INVOKE')));
+    if (PAIR && kind === 2) roleFn(kind, inCount[kind] - 1, asm('DEPTH', 1, 'NUMEQUALVERIFY', 'DROP', 1));   // the baton input
   });
   // ---------------- code blobs and R ----------------
   const kindCode = T === 1 ? asm(0) : asm(0, 'UTXOTOKENCATEGORY', 'SIZE', 'NIP', 33, 'NUMEQUAL', 'IF', 0, 'ELSE', 0, 'UTXOTOKENCOMMITMENT', 1, 'SPLIT', 'DROP', 'BIN2NUM', 'ENDIF');
-  const inCount = plan.txs.map((tx, k) => QRY0 + tx.qry.length + (W && k === T - 1 ? 1 : 0));
   const wIdx = W ? inCount[T - 1] - 1 : null;
   // the final transaction: inputs 0 .. wIdx-1 are R, input wIdx (the last) is not R; other transactions: all R
   const rLoop = W ? [2, 'PICK', T - 1, 'NUMEQUAL', 'IF', 'DUP', 'UTXOBYTECODE', 2, 'PICK', 'EQUAL', 'NOT', 'VERIFY', '1SUB', 'ENDIF'] : [];

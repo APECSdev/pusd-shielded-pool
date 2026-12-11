@@ -430,3 +430,57 @@ compression (1.71×) plus two more worker inputs. The worker UTXOs stay anyone-c
 (one thread vs two, the kind-derived DS vs the per-program constant, the G-binding across the A/B
 boundary), the Q100 W/genesis ring (40-B roots), the d/w carrier lanes — then the gates (9) and the
 chipnet re-rehearsal.
+
+
+## THE M1-N ENGINE + POOL TRANCHE (the owner's GO 2026-12-11; pusd `25f318c` + `8803faf` — all gates green)
+
+**THE DEATH-CENSORING DISCOVERY (the instrument that solved the fit)**: the density-limited VM's
+reported operationCost is CENSORED AT DEATH — the VM dies the moment it exceeds the (41+unl)×800
+budget, so an "op slightly over budget" reading carries NO information about the true op (the
+previous session's "the pads are NET-ZERO" conclusion compared two censored readings and was wrong).
+The decisive instrument: the density-UNLIMITED VMs — `r100uStd`/`r100uCons` in the vm.mjs harness
+(`densityControlBaseLength: 1e9`). TRUE ops (the grade formula max(std,cons)+defineBytes): m1n2 FIN
+5.39M / QRY 5.61M; m1n4 FIN 5.80M / QRY 5.91M. The push law measured directly (`pushlaw.mjs`): a
+data push costs ~1 op per byte, INPUTBYTECODE the same — **the inert pads buy budget at ~799 op/B
+net**. (A pad-size env override without the fItems parser pin produces phantom early OP_VERIFY
+failures — the parser pin must always follow the pad size.)
+
+**THE FIT (five parts)**: (1) `PAD_TABLE {2: [384, 2304], 4: [1024, 2560]}` in gena100 (the fItems
+PADF length follows); (2) the 4-tx plan spread for the 100-KB whole-tx gate (the grade's counts
+generalize; QPQ=1 stays forced by the 10-KB unlocking cap — the m1n per-query data is 5,070/5,321 B);
+(3) **the m1n4 parts rebalance** — partsOf balances CODE BYTES (the DAG-node cost), not runtime op,
+and [35,122] ran 8.34M against the 10-KB-CAPPED 8.03M CODE budget (padW already maxes the input),
+while the R's ~48 B/blob SHA-pin structure caps nc at 3 (R = 236 B at nc=4 > the 201-B P2S limit) —
+`PARTS_TABLE` in modela100 pins the measured op-balanced [[0,29],[29,50],[50,122]] (7.66M/7.62M/6.62M);
+(4) the T>2 non-pair thread wiring: ONLY the opener emits the thread — the middle txs burn their
+commit NFT and emit tokenless carriers (a minting-capability output requires a spent minting input of
+the same category — the token-validation law); (5) the m1n≥4 baton pad 9,990 → 1,024 B (the baton's
+measured op is 0.36M; the 9,990 B busted m1n4's tx2 past 100 KB).
+
+**THE W N-INSERT** (`w/wcov.mjs` buildW + `pool100.mjs`): N CHAINED SMT walks — walk i proves K_i
+ABSENT in the root that already carries inserts 0..i-1, so the absence chain itself rejects a
+duplicated key ON CHAIN; explicit pairwise NF-inequality checks close the 64-bit key-collision
+corner; the W output-0 value drops N×D. **N=1 BYTE-IDENTICAL (671 B — verified against the pre-m1n
+module)**. The pool side: `tailN`, `wSpendN` (the sequential-tree witness, JS chain asserts O_0 =
+the committed root, O_i = N_{i-1}), `nextStateN`.
+
+**THE GATES (all with the committed defaults, no env overrides)**: the m1n2 grade GREEN 344,203 B
+over 4 tx (FIN 97.6%, QRY 94.5%); the m1n4 grade GREEN 360,147 B over 4 tx (FIN 95.9%, QRY 93.2%);
+the N=1 grade BYTE-IDENTICAL 179,477 B; the pair gates with the W as a FULL gate member: N=1
+273,158 B / m1n2 358,692 B / m1n4 366,246 B — every whole-tx ok, both negative controls bite;
+`test-wn100.mjs` (the W-N battery): the honest N=2/N=4 accept both VMs, the state advance chains,
+all four negative classes (duplicated NF, stale-chain, already-present key, value underpay) reject;
+`test-model.mjs` ALL OK. **En route a pre-existing row-8 fixture bug fixed**: tx2's output-count
+formula added a phantom W slot, emitting one 5,000-sat carrier more than its inputs summed — the
+whole-tx value-sum check has failed on tx2 since row 8, invisible to the per-input gate (R carries
+no value checks); the count is now exactly unl.length.
+
+**GATE 1's VM leg — the known artifact (NOT the m1n tranche)**: the digest-32 W fails IDENTICALLY
+on both stacks (r/ untouched) because the row-8 w/ Z40 rework retired the digest-32 W walk in the
+SHARED w/ tree (smt.mjs/wcov.mjs modified Dec 11); the byte-identity leg — GATE 1's actual purpose —
+is GREEN. The w/ tree is left alone (it serves the deployed 40-B covenants).
+
+**Remaining M1-N**: the driver `--notes` flow + the chipnet rehearsal (the live pool holds 32 notes
+at root 0 — the exact m1n2 shape). The measurement harnesses: `dbg-true.mjs` (the unlimited-VM
+true-op probe), `dbg-code.mjs` (the per-parts CODE op), `pushlaw.mjs` (the push-cost law),
+`vkprobe.mjs` (the vk geometry), `test-wn100.mjs` (the W-N battery).

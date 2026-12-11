@@ -65,3 +65,13 @@ by the dry — zero chipnet sats were spent on debugging.
 State: `pqai100-chipnet-state.json` (mode 600 — it carries the 32 notes' nk/r lanes, chipnet demo grade).
 Prover: `prover/target/release/pq-pool-prover pair --case m1q100@LEAF@0@CTX@WIT --set Q128 --seed K --out F`
 (the 158-lane witness: nk[4] r[4] + 30 siblings × 5 lanes).
+
+**M1-N STATUS (2026-12-11, the owner's GO)**: the prover cases `m1n<N>@LEAF0,LEAF1,…@0@CTX@WIT`
+(m1n2 106,746 B / m1n4 107,938 B, the mutation sweeps 100% caught, the λ re-check ≥ 100-bit holding),
+the engine fit (the m1n2/m1n4 grades + pair gates green: 344,203 / 358,692 / 360,147 / 366,246 B, the
+N=1 shapes byte-identical), and the W N-insert covenant (the chained absence walks, the battery green)
+are ALL BUILT AND GATED — see the engine README's M1-N section + the build-spec row 11. **THE REMAINING
+WORK IS THIS DRIVER'S `--notes i,j,…` FLOW**: the m1n case with the comma leaf list, the 19/29-lane pis
+check, the [[1]×6]×4 pair counts + the sized pads, wSpendN (pool100), the N×(D−PHI) payouts, nextStateN.
+The live pool already holds 32 notes at root 0 — the exact m1n2 shape (any two leaves {a,b} @ root 0).
+Dry-run first per the standing discipline.

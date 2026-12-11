@@ -111,6 +111,28 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
   `run` closure — two closures cannot both capture all/rows; an intermediate file-corruption
   incident from a bad cut was recovered by collapsing the byte-identical duplicated segment,
   asserted before writing).
+- **THE M1-N TRANSCHE (the owner's GO 2026-12-11; pusd `186ee43` — ALL GATES GREEN)**:
+  `M1N100Air` — N = 2/4 notes in ONE withdrawal, one table of 2^(10+log₂N) rows = N sequential
+  1,024-row note-blocks (slot 0 = the NF_i derivation, slot 31's C row = the SHARED root), the
+  per-block gating via a CONSTRAINED 5-bit slot counter + log₂N block-index bits as MAIN columns
+  (the 15-column periodic table UNTOUCHED — no VK-blob growth; max constraint degree 4 keeps the
+  SAME 8 quotient chunks as the deployed degree-3, the chunk formula verified against p3
+  uni-stark at the pin). **The design deviation, recorded**: the gen-2 sketch's "one-hot periodic
+  selectors of period 32N" (interleaved) would break the adjacent D-chain and blow the witness
+  blob — the sequential-blocks layout shipped instead. **The shared-tree landmine**: the first
+  witness draft built each note in its OWN tree and the shared-ROOT constraint failed exactly at
+  block 0's end — the fix is the bottom-up sparse shared-tree construction (`native5n` asserts
+  every walk converges). **MEASURED**: m1n2 = 106,746 B (width 37, nPub 19, 106 constraints/row),
+  m1n4 = 107,938 B (width 42, nPub 29, 122/row — only +1.2 KB over N=2); both prove+verify+round-trip;
+  the ×2 DS pairs byte-divergent with cross-challenger rejections; **the exhaustive mutation sweeps
+  75,776/75,776 (m1n2) and 172,032/172,032 (m1n4) ALL CAUGHT**. **The λ re-check (params8
+  --asbuilt)**: m1n2 λ_IOP **127.92** (query-bound, m=4), m1n4 **126.66** (query-bound, m=3) — the
+  single-note 128.06 regression intact, the BHT 320-bit bound (106.67) still binding → **the
+  ≥ 100-bit quantum posture holds for every M1-N shape**. Tooling: `s2 m1ncheck` + `s2 m1nmutate`;
+  the case grammar `m1n<N>@LEAF0,LEAF1,…@WSEED[@CTXHASH[@WIT]]` (the comma leaf list; the
+  witness = N×(nk[4]+r[4]) + 30×5 sibling lanes). Vectors: `vectors/Q100-M1N/{m1n2,m1n4}-pair-0-Q128.json`
+  + the mutation reports. The engine + covenant side (the fit, the W N-insert, the gates) is the
+  `q100-engine` record — see `../q100-engine/README.md`'s M1-N section and the build-spec row 11.
 
 ## Next, in order (the build-spec §4 table)
 

@@ -212,8 +212,12 @@ withdrawal plan moves from 2 txs / ~133 KB to **2–3 txs / ~250–290 KB**, ≈
 sats at ≥ 1 sat/B (≈ $0.63–0.73 at the $250/BCH reference; the earlier $0.47–0.55 figure
 was computed at $186/BCH). Each QRY-class verifier input stays under its per-input op
 budget; the transaction count grows. **M1-N inherits the Q100 level per statement** — the
-same ×2 repetition over the taller 2^(10+log₂N) table; the λ re-check at 2^12 rows is
-already in the M1-N specification.
+same ×2 repetition over the taller 2^(10+log₂N) table. **The λ re-check is now MEASURED
+(the as-built M1N100Air, params8 --asbuilt)**: m1n2 λ_IOP **127.92** (query-bound, m=4; ali 174.27,
+deep 154.82, batch 135.84, fold1 128.09, fold2 132.90) and m1n4 λ_IOP **126.66** (query-bound, m=3;
+ali 174.48, deep 154.66, batch 136.27, fold1 128.63, fold2 133.85); the single-note 128.06 regression
+intact; and the BHT 320-bit-digest bound (106.67) still binds both shapes → **the ≥ 100-bit quantum
+posture holds for every M1-N shape** (the ×2 DS pair: classical ≈ 2×λ_IOP, the BHT bound binds).
 
 ## 5. The assumptions, plainly
 

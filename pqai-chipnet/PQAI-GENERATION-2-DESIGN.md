@@ -153,6 +153,22 @@ values (ROOT[4]‖NF[4]‖CTX[4]).
   at the new height as part of §1.2.
 - **Case format**: `m1n@…` with N (nk, r, sibs) triples; the driver's `withdraw` gains `--notes i,j,…`.
 
+**BUILD STATE (2026-12-11 sessions, the owner's GO executed — the spec above vs what shipped, honestly)**:
+- **The trace deviated from the sketch, with cause**: "one-hot periodic selectors of period 32N" (an
+  interleaved layout) would have broken the adjacent D-chain, and period-1024N periodic columns would
+  have blown the witness blob (1024N × 8 B of coefficients). The shipped `M1N100Air` = N *sequential*
+  1,024-row note-blocks in one table of 2^(10+log₂N) rows, all per-block gating via a CONSTRAINED 5-bit
+  slot counter + log₂N block-index bits as MAIN columns — the 15-column periodic table untouched (no
+  VK-blob growth), max constraint degree 4 → the SAME 8 quotient chunks as the deployed degree-3 (the
+  chunk formula verified against p3 uni-stark at the pin).
+- **The shared-root witness landmine**: the first draft built each note in its OWN random tree — the AIR's
+  shared-ROOT constraint failed exactly at block 0's end; the fix = a bottom-up sparse shared-tree
+  construction (every walk converges; `native5n` asserts it).
+- **MEASURED (the Rust tranche, pusd `186ee43`)**: m1n2 = 106,746 B (width 37, nPub 19 = ROOT[5]‖NF₀[5]‖NF₁[5]‖CTX[4], 106 constraints/row), m1n4 = 107,938 B (width 42, nPub 29, 122/row — only +1.2 KB over N=2); both prove+verify+round-trip; the ×2 DS pairs byte-divergent with cross-challenger rejections; **the exhaustive mutation sweeps 75,776/75,776 (m1n2) and 172,032/172,032 (m1n4) ALL CAUGHT**; the λ re-check: **m1n2 λ_IOP 127.92 (query-bound, m=4), m1n4 126.66 (query-bound, m=3)** — the BHT 320-bit bound (106.67) still binds both → **the ≥ 100-bit quantum posture holds for every M1-N shape**.
+- **The engine fit (pusd `25f318c`, all gates green)**: the m1n2 grade 344,203 B over 4 tx (FIN 97.6%, QRY 94.5%); the m1n4 grade 360,147 B over 4 tx (FIN 95.9%, QRY 93.2%) — via the sized pads (the measured true-op instrument: the density-limited VM's op reading is DEATH-CENSORED; the unlimited VMs give the true ops and the pads buy ~799 op/B net), the 4-tx plan spread for the 100-KB whole-tx gate, the m1n4 parts rebalance (the op-balanced [[0,29],[29,50],[50,122]] — partsOf balances code bytes, not runtime op, and the R's ~48 B/blob SHA-pins cap nc at 3), and the m1n≥4 baton pad shrink. The N=1 shapes BYTE-IDENTICAL throughout (179,477 B grade; the row-8 pair shape).
+- **The W N-insert (pusd `8803faf`, the battery green)**: wcov buildW runs N CHAINED SMT walks (walk i proves K_i ABSENT in the root that already carries inserts 0..i-1 — the absence chain itself rejects a duplicated key on chain; explicit pairwise NF checks close the key-collision corner); the W output-0 value drops N×D; N=1 BYTE-IDENTICAL (671 B). The honest N=2 ACCEPT (W unl 1,069 B, redeem 871 B), N=4 ACCEPT (1,644/1,294 B); the state advance chains; all four negative classes (duplicated NF, stale-chain, already-present key, value underpay) REJECT. The PAIR GATES fully green with the W as a gate member: N=1 273,158 B / m1n2 358,692 B / m1n4 366,246 B, every whole-tx ok.
+- **Remaining**: the driver `--notes` flow + the chipnet rehearsal (the live pool already holds 32 notes at root 0 — the exact m1n2 shape), then the tier fleet (§3), then mainnet on the owner's GO.
+
 ## 3. The tier fleet — 8 pools × k=2
 
 - **Tiers (FINAL — Shape B, the owner's GO 2026-12-10 — the FULL DESIGN STORY)**: the product

@@ -16,7 +16,7 @@ use p3_lookup::{Count, InteractionBuilder};
 use p3_matrix::dense::RowMajorMatrix;
 
 use crate::cfg::Val;
-use crate::stmt::{M1Air, M1Q100Air, TCtlAir, THashAir};
+use crate::stmt::{M1Air, M1N100Air, M1Q100Air, TCtlAir, THashAir};
 
 #[derive(Debug, Clone, Copy)]
 pub struct FibonacciAir {
@@ -290,6 +290,8 @@ pub enum TestAir {
     TCtl(TCtlAir),
     /// The Q100 width-25 M1 (5-element digest, src/stmt.rs, PQAI-Q100-BUILD-SPEC.md)
     M1Q100(M1Q100Air),
+    /// The Q100 multi-note M1-N (N = 2 or 4 notes, one table of N blocks; src/stmt.rs)
+    M1N100(M1N100Air),
 }
 
 impl TestAir {
@@ -309,6 +311,7 @@ impl TestAir {
             Self::THash(_) => "m2.t_hash(log_n=10)".into(),
             Self::TCtl(_) => "m2.t_ctl(log_n=7)".into(),
             Self::M1Q100(_) => "m1q100(depth=30, log_n=10)".into(),
+            Self::M1N100(a) => format!("m1n{}(depth=30, log_n={})", a.n, 10 + a.n.ilog2()),
         }
     }
 }
@@ -325,6 +328,7 @@ impl BaseAir<Val> for TestAir {
             Self::THash(a) => a.width(),
             Self::TCtl(a) => a.width(),
             Self::M1Q100(a) => a.width(),
+            Self::M1N100(a) => a.width(),
         }
     }
     fn num_public_values(&self) -> usize {
@@ -333,6 +337,7 @@ impl BaseAir<Val> for TestAir {
             Self::FibLookups(a) => <FibonacciAir as BaseAir<Val>>::num_public_values(&a.air),
             Self::M1(a) => a.num_public_values(),
             Self::M1Q100(a) => a.num_public_values(),
+            Self::M1N100(a) => a.num_public_values(),
             Self::TCtl(a) => a.num_public_values(),
             _ => 0,
         }
@@ -359,6 +364,7 @@ impl BaseAir<Val> for TestAir {
             Self::Periodic(a) => a.num_periodic_columns(),
             Self::M1(a) => a.num_periodic_columns(),
             Self::M1Q100(a) => a.num_periodic_columns(),
+            Self::M1N100(a) => a.num_periodic_columns(),
             Self::THash(a) => a.num_periodic_columns(),
             _ => 0,
         }
@@ -368,6 +374,7 @@ impl BaseAir<Val> for TestAir {
             Self::Periodic(a) => a.periodic_columns(),
             Self::M1(a) => a.periodic_columns(),
             Self::M1Q100(a) => a.periodic_columns(),
+            Self::M1N100(a) => a.periodic_columns(),
             Self::THash(a) => a.periodic_columns(),
             _ => Cow::Borrowed(&[]),
         }
@@ -378,6 +385,7 @@ impl BaseAir<Val> for TestAir {
         match self {
             Self::M1(a) => a.main_next_row_columns(),
             Self::M1Q100(a) => a.main_next_row_columns(),
+            Self::M1N100(a) => a.main_next_row_columns(),
             Self::THash(a) => a.main_next_row_columns(),
             Self::TCtl(a) => a.main_next_row_columns(),
             _ => (0..self.width()).collect(),
@@ -402,6 +410,7 @@ impl<AB: AirBuilder<F = Val> + PermutationAirBuilder + InteractionBuilder> Air<A
             Self::MulLookups(a) => a.eval(builder),
             Self::M1(a) => a.eval(builder),
             Self::M1Q100(a) => a.eval(builder),
+            Self::M1N100(a) => a.eval(builder),
             Self::THash(a) => a.eval(builder),
             Self::TCtl(a) => a.eval(builder),
         }
@@ -505,6 +514,7 @@ pub fn case(name: &str, shift: usize) -> Case {
         }
         _ if name.starts_with("m1@") || name.starts_with("m2@") => stmt_case(name, shift),
         _ if name.starts_with("m1q100@") => stmt_case_q100(name, shift),
+        _ if name.starts_with("m1n") => stmt_case_m1n(name, shift),
         _ => panic!("unknown case {name}; one of {CASES:?} or m1@LEAF@WSEED / m2@LEAF@WSEED / m1q100@LEAF@WSEED"),
     }
 }
@@ -614,6 +624,63 @@ pub fn stmt_case_q100(name: &str, shift: usize) -> Case {
         traces: vec![m1_trace5(&w)],
         pvs: vec![public_values5(&w)],
         log_heights: vec![LOG_N_HASH],
+        zk_in_plonky3: true,
+        uses_lookups: false,
+    }
+}
+
+/// M1-N statement case (PQAI-Q100-BUILD-SPEC row 11): `m1n<N>@<leaf0,leaf1,..>@<witness seed>`
+/// `[@CTXHASH[@WIT]]` — N = 2 or 4 notes of ONE tree, one shared ROOT, public values
+/// ROOT[5] || NF_0[5] .. NF_{N-1}[5] || CTX[4] = 9 + 5N lanes. The optional explicit witness
+/// carries N x 158 lanes of 16 hex chars (u64 big-endian < p): per note nk[4], r[4], then the
+/// 30 siblings (level 0 first) x 5 lanes; the path bits stay those of each note's LEAF index.
+/// The CTX hash is shared by the whole withdrawal (one spending transaction).
+pub fn stmt_case_m1n(name: &str, shift: usize) -> Case {
+    use crate::stmt::*;
+    assert_eq!(shift, 0, "statement AIRs have fixed heights");
+    let parts: Vec<&str> = name.split('@').collect();
+    assert!(parts[0].starts_with("m1n") && (3..=5).contains(&parts.len()),
+        "m1n<N>@LEAF0,LEAF1,..@WSEED[@CTXHASH[@WIT]]");
+    let n: usize = parts[0][3..].parse().expect("N in {{2,4}}");
+    assert!(n == 2 || n == 4, "M1-N is built for N = 2 or 4");
+    let leaves: Vec<u64> = parts[1].split(',').map(|x| x.parse().expect("leaf index")).collect();
+    assert_eq!(leaves.len(), n, "one leaf index per note");
+    let mut ws = witness5n(&leaves, parts[2].parse().expect("witness seed"));
+    if parts.len() == 5 {
+        let x = parts[4];
+        assert_eq!(x.len(), 16 * (8 + 5 * DEPTH) * n, "explicit witness: N x 158 lanes of 16 hex chars");
+        let lane = |i: usize| -> crate::cfg::Val {
+            let v = u64::from_str_radix(&x[16 * i..16 * i + 16], 16).expect("witness hex");
+            assert!(v < crate::wire::P, "witness lane {i} >= p");
+            <crate::cfg::Val as p3_field::PrimeCharacteristicRing>::from_u64(v)
+        };
+        for (i, w) in ws.iter_mut().enumerate() {
+            let o = i * (8 + 5 * DEPTH);
+            w.nk = core::array::from_fn(|k| lane(o + k));
+            w.r = core::array::from_fn(|k| lane(o + 4 + k));
+            w.sibs = (0..DEPTH).map(|l| core::array::from_fn(|k| lane(o + 8 + 5 * l + k))).collect();
+        }
+    }
+    if parts.len() >= 4 {
+        let h: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&parts[3][2 * i..2 * i + 2], 16).expect("ctx hash hex")).collect();
+        assert_eq!(parts[3].len(), 64, "ctx hash: 32 bytes hex");
+        let ctx = core::array::from_fn(|k| {
+            let mut v = 0u64;
+            for i in (0..7).rev() {
+                v = (v << 8) | h[7 * k + i] as u64;
+            }
+            <crate::cfg::Val as p3_field::PrimeCharacteristicRing>::from_u64(v)
+        });
+        for w in ws.iter_mut() {
+            w.ctx = ctx;
+        }
+    }
+    Case {
+        name: name.into(),
+        airs: vec![TestAir::M1N100(M1N100Air::new(n))],
+        traces: vec![m1_trace5n(&ws)],
+        pvs: vec![public_values5n(&ws)],
+        log_heights: vec![LOG_N_HASH + n.ilog2() as usize],
         zk_in_plonky3: true,
         uses_lookups: false,
     }

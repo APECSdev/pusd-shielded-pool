@@ -93,7 +93,8 @@ pub const SETUP_SEED: u64 = 0x7438_5345_5455_5031; // "t8SETUP1"
 /// S1 test cases build the verifying key with the prover's config (their stored vectors depend on it);
 /// statement cases use the published setup seed.
 pub fn setup_seed_for(case_name: &str, seed: u64) -> Option<u64> {
-    if case_name.starts_with("m1@") || case_name.starts_with("m2@") || case_name.starts_with("m1q100@") {
+    if case_name.starts_with("m1@") || case_name.starts_with("m2@") || case_name.starts_with("m1q100@")
+        || case_name.starts_with("m1n") {
         Some(SETUP_SEED)
     } else {
         let _ = seed;
@@ -1278,8 +1279,11 @@ fn main() {
             Some("qcfg") => s2::cmd_qcfg(&args[3..]),
             Some("batch") => s2::cmd_batch(&args[3..]),
             Some("witness") => s2::cmd_witness(&args[3..]),
+            Some("witness5") => s2::cmd_witness5(&args[3..]),
+            Some("m1ncheck") => s2::cmd_m1ncheck(&args[3..]),
+            Some("m1nmutate") => s2::cmd_m1nmutate(&args[3..]),
             _ => {
-                eprintln!("usage: s2 selftest|mutate|forced|pvs|batch|witness (see src/s2.rs)");
+                eprintln!("usage: s2 selftest|mutate|forced|pvs|batch|witness|witness5 (see src/s2.rs)");
                 std::process::exit(2);
             }
         },

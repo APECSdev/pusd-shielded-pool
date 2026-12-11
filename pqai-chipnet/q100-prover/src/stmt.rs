@@ -305,6 +305,107 @@ pub fn public_values5(w: &Witness5) -> Vec<Val> {
     root.iter().chain(nf.iter()).chain(w.ctx.iter()).copied().collect()
 }
 
+// ------------------------------------------------------------- M1-N (multi-note, Q100)
+// The N-note withdrawal statement: N notes of one tree, ONE shared ROOT. Public values
+// ROOT[5] || NF_0[5] .. NF_{N-1}[5] || CTX[4] = 9 + 5N lanes. The AIR is one table of
+// 2^(10+log2 N) rows = N sequential note-blocks of 1,024 rows; the nullifier-distinctness
+// of the N nullifiers is a POOL-LAYER check (the W covenant compares the NF lanes pairwise
+// before the SMT walks - the R2-nullifier-doubling lesson), not an AIR constraint.
+
+/// Deterministic per-note sub-seed (documented for vector reproducibility).
+pub fn witness5n_seed(wseed: u64, i: u64) -> u64 {
+    wseed ^ 0x4E31_3000_0000_0000 ^ (i << 40)
+}
+
+/// Deterministic M1-N witness: N notes IN ONE TREE (the seeded vector form). The per-note
+/// secrets (nk_i, r_i, ctx) come from the per-note sub-seeds; the SIBLINGS come from a
+/// shared sparse tree built bottom-up from the N leaves — every sibling of a note path that
+/// is not another note's node is generated randomly, and every walk therefore ends at the
+/// SAME root (the AIR's I constraint binds every block's end to the one ROOT). Real
+/// withdrawals pass the explicit per-note witness (the pool's own tree guarantees the
+/// shared root; native5n asserts it).
+pub fn witness5n(leaf_indices: &[u64], wseed: u64) -> Vec<Witness5> {
+    use std::collections::BTreeMap;
+    let n = leaf_indices.len();
+    assert!(n == 2 || n == 4, "M1-N is built for N = 2 or 4");
+    for i in 0..n {
+        assert!(leaf_indices[i] < 1 << DEPTH, "leaf index out of range");
+    }
+    let mut ws: Vec<Witness5> = (0..n)
+        .map(|i| witness5(leaf_indices[i], witness5n_seed(wseed, i as u64)))
+        .collect();
+    let mut rng = StdRng::seed_from_u64(wseed ^ 0x7333_3150_0000_0000);
+    let rand5 = |rng: &mut StdRng| core::array::from_fn(|_| rand_val(rng));
+    // the current level: node index -> value, starting at the N leaves
+    let mut level: BTreeMap<u64, [Val; 5]> = BTreeMap::new();
+    for w in &ws {
+        let nf = nf_of(&w.nk);
+        level.insert(w.leaf_index, leaf_of(&nf, &w.r));
+    }
+    let mut sibs: Vec<Vec<[Val; 5]>> = vec![vec![[Val::ZERO; 5]; DEPTH]; n];
+    for j in 0..DEPTH {
+        // complete every present node's partner (the note paths' siblings), then close the
+        // level under sibling generation so every parent has both children
+        let mut complete: Vec<u64> = level.keys().copied().collect();
+        while let Some(idx) = complete.pop() {
+            let partner = idx ^ 1;
+            if !level.contains_key(&partner) {
+                level.insert(partner, rand5(&mut rng));
+                complete.push(partner);
+            }
+        }
+        // record each note's sibling at this level
+        for (i, w) in ws.iter().enumerate() {
+            let idx = w.leaf_index >> j;
+            sibs[i][j] = *level.get(&(idx ^ 1)).expect("partner completed above");
+        }
+        // build the next level
+        let mut next: BTreeMap<u64, [Val; 5]> = BTreeMap::new();
+        let mut parents: Vec<u64> = level.keys().map(|i| i >> 1).collect();
+        parents.sort_unstable();
+        parents.dedup();
+        for p in parents {
+            let c0 = *level.get(&(2 * p)).expect("child 0");
+            let c1 = *level.get(&(2 * p + 1)).expect("child 1");
+            next.insert(p, compress5(&c0, &c1));
+        }
+        level = next;
+    }
+    assert_eq!(level.len(), 1, "the depth-{DEPTH} tree must collapse to one root");
+    for (i, w) in ws.iter_mut().enumerate() {
+        w.sibs = sibs[i].clone();
+    }
+    ws
+}
+
+/// Native M1-N relation: (NF_i[5].., ROOT[5]) — asserts every note walks to the SAME root.
+pub fn native5n(ws: &[Witness5]) -> (Vec<[Val; 5]>, [Val; 5]) {
+    assert!(!ws.is_empty(), "M1-N needs at least one note");
+    let mut nfs = Vec::with_capacity(ws.len());
+    let mut root: Option<[Val; 5]> = None;
+    for w in ws {
+        let (nf, r) = native5(w);
+        if let Some(prev) = root {
+            assert_eq!(prev, r, "M1-N: every note must share the one tree root");
+        }
+        root = Some(r);
+        nfs.push(nf);
+    }
+    (nfs, root.unwrap())
+}
+
+/// M1-N public values in AIR order: ROOT[5], NF_0[5] .. NF_{N-1}[5], CTX[4].
+pub fn public_values5n(ws: &[Witness5]) -> Vec<Val> {
+    assert!(!ws.is_empty(), "M1-N needs at least one note");
+    let (nfs, root) = native5n(ws);
+    let mut pv: Vec<Val> = root.to_vec();
+    for nf in &nfs {
+        pv.extend_from_slice(nf);
+    }
+    pv.extend_from_slice(&ws[0].ctx);
+    pv
+}
+
 fn swap(b: u64, out: &[Val; 4], sib: &[Val; 4]) -> [Val; 8] {
     if b == 1 { cat(sib, out) } else { cat(out, sib) }
 }
@@ -737,6 +838,274 @@ impl<AB: AirBuilder<F = Val>> Air<AB> for M1Q100Air {
         // 71-76 J_i: is_last_row u_i = 0 (the pad slot: sib 0, b 0)
         for i in 0..6 {
             builder.assert_zero(last.clone() * u[i].clone());
+        }
+    }
+}
+
+// ------------------------------------------------------------------------ M1-N (Q100, multi-note)
+
+pub const M1N100_FLAG: usize = 24; // first flag lane (after s[12] u[12])
+
+/// The M1N100 flag lanes, per row: p0..p4 (the 5-bit slot counter, slot index within the
+/// block), q3, q4, q5 (the all-ones-prefix products; q5 = isSlot31), r2..r5 (the
+/// all-zeros-prefix products; r5 = isSlot0), then log2(N) block-index bits, then (N = 4
+/// only) m0..m3 (r5 * one-hot(bidx), keeping H at degree <= 4 with the 2-bit decode).
+pub fn m1n100_width(n: usize) -> usize {
+    M1N100_FLAG + 5 + 3 + 4 + n.ilog2() as usize + if n == 4 { 4 } else { 0 }
+}
+
+/// The flag values at global row `row` of an N-block trace (pure position functions).
+pub fn m1n100_flags(row: usize, n: usize) -> Vec<Val> {
+    let f = |b: bool| Val::from_u64(b as u64);
+    let slot = (row >> 5) & 31; // the slot index within the block (blocks are 1,024 rows)
+    let p: Vec<bool> = (0..5).map(|j| (slot >> j) & 1 == 1).collect();
+    let q3 = p[0] && p[1] && p[2];
+    let q4 = q3 && p[3];
+    let q5 = q4 && p[4];
+    let r2 = !p[0] && !p[1];
+    let r3 = r2 && !p[2];
+    let r4 = r3 && !p[3];
+    let r5 = r4 && !p[4];
+    let block = row >> 10; // the block (note) index
+    let mut v = vec![f(p[0]), f(p[1]), f(p[2]), f(p[3]), f(p[4]), f(q3), f(q4), f(q5), f(r2), f(r3), f(r4), f(r5)];
+    for j in 0..n.ilog2() {
+        v.push(f((block >> j) & 1 == 1));
+    }
+    if n == 4 {
+        let b0 = (block & 1) == 1;
+        let b1 = (block >> 1) & 1 == 1;
+        // the m lanes: m_i = r5 * one-hot_i(bidx) (the H gate for N = 4, degree 3)
+        for &(x, y) in [(false, false), (true, false), (false, true), (true, true)].iter() {
+            v.push(f(r5 && x == b0 && y == b1));
+        }
+    }
+    v
+}
+
+#[derive(Clone)]
+pub struct M1N100Air {
+    pub n: usize,
+    pub periodic: Vec<Vec<Val>>,
+}
+impl M1N100Air {
+    pub fn new(n: usize) -> Self {
+        assert!(n == 2 || n == 4, "M1-N is built for N = 2 or 4");
+        Self { n, periodic: periodic_columns5() }
+    }
+}
+
+/// The M1-N trace: N sequential note-blocks of 1,024 rows (slots 0..31 each), the exact
+/// M1Q100 slot machinery per block (slot 0 = the NF_i derivation with r_i as the leaf
+/// preimage; slots 1..30 = the path; slot 31 = the final compression, its C row = ROOT),
+/// plus the position-derived flag lanes. The z column is GONE: its role (marking the
+/// NF-derivation slot) is r5 (isSlot0), and the per-block identity comes from the bidx bits.
+pub fn m1_trace5n(ws: &[Witness5]) -> RowMajorMatrix<Val> {
+    let n = ws.len();
+    assert!(n == 2 || n == 4, "M1-N is built for N = 2 or 4");
+    let per = periodic_columns5();
+    let w_flag = m1n100_width(n);
+    let rows_total = 1024 * n;
+    let mut v = Vec::with_capacity(rows_total * w_flag);
+    let zero5 = [Val::ZERO; 5];
+    for (bi, w) in ws.iter().enumerate() {
+        let _ = bi; // the block index rides the flag lanes (position-derived)
+        let mut inp = cat12_4_4(&w.nk, &iv_nf());
+        for k in 0..SLOT {
+            let mut sr = slot_rows5(inp, &per);
+            let (sib, b) = match k {
+                0 => {
+                    let mut s5 = [Val::ZERO; 5];
+                    s5[..4].copy_from_slice(&w.r);
+                    (s5, 0)
+                }
+                1..=30 => (w.sibs[k - 1], w.bits[k - 1]),
+                _ => (zero5, 0),
+            };
+            for i in 0..5 {
+                sr[31].1[i] = sib[i];
+            }
+            sr[31].1[5] = Val::from_u64(b);
+            for (ri, (s, u)) in sr.iter().enumerate() {
+                v.extend_from_slice(s);
+                v.extend_from_slice(u);
+                v.extend_from_slice(&m1n100_flags(bi * 1024 + k * 32 + ri, n));
+            }
+            inp = swap5(b, &trunc5(&sr[31].0), &sib);
+        }
+    }
+    RowMajorMatrix::new(v, w_flag)
+}
+
+impl BaseAir<Val> for M1N100Air {
+    fn width(&self) -> usize {
+        m1n100_width(self.n)
+    }
+    fn num_public_values(&self) -> usize {
+        9 + 5 * self.n
+    }
+    fn num_periodic_columns(&self) -> usize {
+        15
+    }
+    fn periodic_columns(&self) -> Cow<'_, [Vec<Val>]> {
+        Cow::Borrowed(&self.periodic)
+    }
+    fn main_next_row_columns(&self) -> Vec<usize> {
+        // D + G' read nxt[0..12]; the counter toggles read the p and bidx next rows
+        let mut c: Vec<usize> = (0..12).collect();
+        c.extend(M1N100_FLAG..M1N100_FLAG + 5);
+        c.extend((M1N100_FLAG + 12)..(M1N100_FLAG + 12 + self.n.ilog2() as usize));
+        c
+    }
+}
+
+impl<AB: AirBuilder<F = Val>> Air<AB> for M1N100Air {
+    fn eval(&self, builder: &mut AB) {
+        let n = self.n;
+        let main = builder.main();
+        let loc: Vec<AB::Expr> = exprs::<AB, _>(main.current_slice());
+        let nxt: Vec<AB::Expr> = exprs::<AB, _>(main.next_slice());
+        let per: Vec<AB::Expr> = exprs::<AB, _>(builder.periodic_values());
+        let pv: Vec<AB::Expr> = exprs::<AB, _>(builder.public_values());
+        let (first, trans) = (builder.is_first_row(), builder.is_transition());
+        let (f, pt, c) = (per[12].clone(), per[13].clone(), per[14].clone());
+        let l = AB::Expr::ONE - f.clone() - pt.clone() - c.clone();
+        let rd = Round5 {
+            s: loc[0..12].to_vec(),
+            u: loc[12..24].to_vec(),
+            sn: nxt[0..12].to_vec(),
+            rc: per[0..12].to_vec(),
+            f: f.clone(),
+            pt: pt.clone(),
+            c: c.clone(),
+            l: l.clone(),
+        };
+        let (s, u) = (&loc[0..12], &loc[12..24]);
+        let b = u[5].clone();
+        // flag lanes
+        let fl = |i: usize| loc[M1N100_FLAG + i].clone();
+        let (p0, p1, p2, p3, p4) = (fl(0), fl(1), fl(2), fl(3), fl(4));
+        let (q3, q4, q5) = (fl(5), fl(6), fl(7));
+        let (r2, r3, r4, r5) = (fl(8), fl(9), fl(10), fl(11));
+        let nbit = n.ilog2() as usize;
+        let bidx: Vec<AB::Expr> = (0..nbit).map(|j| fl(12 + j)).collect();
+        // 1-12 A_i
+        for i in 0..12 {
+            builder.assert_zero(rd.sbox(i));
+        }
+        // 13-24 B_i
+        for i in 0..12 {
+            let tau = match i {
+                0 => l.clone(),
+                1..=5 => pt.clone() + l.clone(),
+                _ => pt.clone() + l.clone() + c.clone(),
+            };
+            builder.assert_zero(tau * u[i].clone());
+        }
+        // 25-36 C_j
+        for j in 0..12 {
+            builder.assert_zero(rd.round(j));
+        }
+        // 37-48 D_j: trans C (1 - q5) (s'_j - w_j) - the block-boundary slot-31 C row is
+        // EXCLUDED (the next row is the next block's NF start, bound by G' instead)
+        for j in 0..12 {
+            let w = if j < 5 {
+                s[j].clone() + b.clone() * (u[j].clone() - s[j].clone())
+            } else if j < 10 {
+                u[j - 5].clone() + b.clone() * (s[j - 5].clone() - u[j - 5].clone())
+            } else {
+                AB::Expr::ZERO
+            };
+            builder.assert_zero(trans.clone() * c.clone() * (AB::Expr::ONE - q5.clone()) * (nxt[j].clone() - w));
+        }
+        // 49 E
+        builder.assert_zero(c.clone() * b.clone() * (b.clone() - AB::Expr::ONE));
+        // 50-54 P_i: the 5-bit slot counter, flip on C rows when all lower bits are one.
+        // p0 and p1 flip unconditionally/gated by p0 (degree <= 3); p2's gate p0*p1 is a
+        // degree-2 expression (constraint degree 4 - the chunk formula is unchanged at 4);
+        // p3, p4 use the q3, q4 columns.
+        builder.assert_zero(trans.clone() * ((nxt[M1N100_FLAG].clone() - p0.clone()) - c.clone() * (AB::Expr::ONE - p0.clone() - p0.clone())));
+        builder.assert_zero(trans.clone() * ((nxt[M1N100_FLAG + 1].clone() - p1.clone()) - c.clone() * p0.clone() * (AB::Expr::ONE - p1.clone() - p1.clone())));
+        builder.assert_zero(trans.clone() * ((nxt[M1N100_FLAG + 2].clone() - p2.clone()) - c.clone() * p0.clone() * p1.clone() * (AB::Expr::ONE - p2.clone() - p2.clone())));
+        builder.assert_zero(trans.clone() * ((nxt[M1N100_FLAG + 3].clone() - p3.clone()) - c.clone() * q3.clone() * (AB::Expr::ONE - p3.clone() - p3.clone())));
+        builder.assert_zero(trans.clone() * ((nxt[M1N100_FLAG + 4].clone() - p4.clone()) - c.clone() * q4.clone() * (AB::Expr::ONE - p4.clone() - p4.clone())));
+        // 55-57 Q defs (same-row, every row): q3 = p0 p1 p2; q4 = q3 p3; q5 = q4 p4
+        builder.assert_zero(q3.clone() - p0.clone() * p1.clone() * p2.clone());
+        builder.assert_zero(q4.clone() - q3.clone() * p3.clone());
+        builder.assert_zero(q5.clone() - q4.clone() * p4.clone());
+        // 58-61 R defs: r2 = (1-p0)(1-p1); r3 = r2(1-p2); r4 = r3(1-p3); r5 = r4(1-p4)
+        builder.assert_zero(r2.clone() - (AB::Expr::ONE - p0.clone()) * (AB::Expr::ONE - p1.clone()));
+        builder.assert_zero(r3.clone() - r2.clone() * (AB::Expr::ONE - p2.clone()));
+        builder.assert_zero(r4.clone() - r3.clone() * (AB::Expr::ONE - p3.clone()));
+        builder.assert_zero(r5.clone() - r4.clone() * (AB::Expr::ONE - p4.clone()));
+        // 62.. the block-index counter: flips at each block end (C q5); starts at 0
+        for (j, bj) in bidx.iter().enumerate() {
+            let gate = if j == 0 {
+                c.clone() * q5.clone()
+            } else {
+                // the carry: all lower bidx bits are one (N = 4: gate = C q5 b0)
+                let mut g = c.clone() * q5.clone();
+                for bl in bidx.iter().take(j) {
+                    g = g * bl.clone();
+                }
+                g
+            };
+            builder.assert_zero(trans.clone() * ((nxt[M1N100_FLAG + 12 + j].clone() - bj.clone()) - gate * (AB::Expr::ONE - bj.clone() - bj.clone())));
+            builder.assert_zero(first.clone() * bj.clone());
+        }
+        // F2': the NF slot's C row carries b = 0
+        builder.assert_zero(c.clone() * r5.clone() * b.clone());
+        // G (row 0 of the trace = block 0's slot-0 row 0): s[4..8] = IV_NF, s[8..12] = 0
+        let iv = iv_nf();
+        for k in 0..4 {
+            builder.assert_zero(first.clone() * (s[4 + k].clone() - AB::Expr::from(iv[k])));
+        }
+        for j in 8..12 {
+            builder.assert_zero(first.clone() * s[j].clone());
+        }
+        // the row-0 counter init (p = 0 at the trace start; the defs carry q, r)
+        for j in 0..5 {
+            builder.assert_zero(first.clone() * fl(j));
+        }
+        // G' (each block end with a next row): the next block's row 0 has s[4..8] = IV_NF,
+        // s[8..12] = 0 (s[0..4] = the next note's nk is free witness data)
+        for k in 0..4 {
+            builder.assert_zero(trans.clone() * c.clone() * q5.clone() * (nxt[4 + k].clone() - AB::Expr::from(iv[k])));
+        }
+        for j in 8..12 {
+            builder.assert_zero(trans.clone() * c.clone() * q5.clone() * nxt[j].clone());
+        }
+        // H_i: block i's slot-0 C row binds s[0..5] = NF_i (pv offset 5 + 5i)
+        for i in 0..n {
+            let sel: AB::Expr = if n == 2 {
+                if i == 0 { AB::Expr::ONE - bidx[0].clone() } else { bidx[0].clone() }
+            } else {
+                // N = 4: the m columns (fl(12 + nbit + i)) = r5 * one-hot(bidx)
+                loc[M1N100_FLAG + 12 + nbit + i].clone()
+            };
+            let hsel = if n == 2 { c.clone() * r5.clone() * sel } else { c.clone() * sel };
+            for j in 0..5 {
+                builder.assert_zero(hsel.clone() * (s[j].clone() - pv[5 + 5 * i + j].clone()));
+            }
+        }
+        // I: every block's slot-31 C row binds s[0..5] = ROOT (pv[0..5])
+        for j in 0..5 {
+            builder.assert_zero(c.clone() * q5.clone() * (s[j].clone() - pv[j].clone()));
+        }
+        // J: the block-end C row's metadata lanes are 0 (sib 0, b 0)
+        for k in 0..6 {
+            builder.assert_zero(c.clone() * q5.clone() * u[k].clone());
+        }
+        // (N = 4 only) M defs: m_i = r5 * one-hot_i(bidx)
+        if n == 4 {
+            for i in 0..4 {
+                let d = match i {
+                    0 => (AB::Expr::ONE - bidx[0].clone()) * (AB::Expr::ONE - bidx[1].clone()),
+                    1 => bidx[0].clone() * (AB::Expr::ONE - bidx[1].clone()),
+                    2 => (AB::Expr::ONE - bidx[0].clone()) * bidx[1].clone(),
+                    _ => bidx[0].clone() * bidx[1].clone(),
+                };
+                builder.assert_zero(loc[M1N100_FLAG + 12 + nbit + i].clone() - r5.clone() * d);
+            }
         }
     }
 }

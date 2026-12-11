@@ -710,6 +710,86 @@ pub fn cmd_witness(args: &[String]) {
 /// impls stop at 32 — measured; serde 1.0.229, the lockfile's own version, rejects [u8;40]),
 /// so the wire/vectors tranche (step 5+) owns that decision. The Rust type system is itself
 /// part of the oracle: a Q128 proof cannot even be type-checked against a Z128 verifier.
+/// `s2 witness5 --leaf N --wseed S --out F` — the Q100 witness dump (row-8 debug aid: the JS p12gl
+/// mirror's differential pin — the JS reproduces nf_of/leaf_of/the path fold from the dumped nk/r/siblings
+/// and must match the Rust native5 nf/root exactly).
+/// `s2 m1ncheck --n N --leaf0 A --leaf1 B [--leaf2 C --leaf3 D] --wseed S` — Plonky3's own
+/// full-trace constraint check on the honest M1-N trace; prints the first failing rows.
+pub fn cmd_m1ncheck(args: &[String]) {
+    let n: usize = arg(args, "--n").expect("--n").parse().unwrap();
+    let wseed: u64 = arg(args, "--wseed").expect("--wseed").parse().unwrap();
+    let mut leaves = vec![arg(args, "--leaf0").expect("--leaf0").parse().unwrap()];
+    for k in 1..n {
+        leaves.push(arg(args, &format!("--leaf{k}")).expect("one leaf per note").parse().unwrap());
+    }
+    let c = crate::airs::stmt_case_m1n(&format!("m1n{}@{}@{wseed}", n, leaves.iter().map(|l: &u64| l.to_string()).collect::<Vec<_>>().join(",")), 0);
+    let air = &c.airs[0];
+    let (viol, per_row) = full_check(air, &c.traces[0], &c.pvs[0]);
+    eprintln!("m1n{n}: {viol} violations, {per_row} constraints/row");
+    if viol > 0 {
+        let n_rows = c.traces[0].height();
+        let mut shown = 0;
+        for r in 0..n_rows {
+            let f = row_failures(air, &c.traces[0], &None, &c.pvs[0], r);
+            if !f.is_empty() && shown < 12 {
+                eprintln!("row {r}: failing constraints {f:?}");
+                shown += 1;
+            }
+        }
+        std::process::exit(1);
+    }
+}
+
+/// `s2 m1nmutate --n N --leaf0 A --leaf1 B [--leaf2 C --leaf3 D] --wseed S --out F` — the
+/// exhaustive single-cell scan on the honest M1-N trace (each main-trace cell + 1, alone;
+/// caught if Plonky3's DebugConstraintBuilder reports a failing constraint on row r-1 or r).
+pub fn cmd_m1nmutate(args: &[String]) {
+    let out = arg(args, "--out").expect("--out");
+    let n: usize = arg(args, "--n").expect("--n").parse().unwrap();
+    let wseed: u64 = arg(args, "--wseed").expect("--wseed").parse().unwrap();
+    let mut leaves = vec![arg(args, "--leaf0").expect("--leaf0").parse::<u64>().unwrap()];
+    for k in 1..n {
+        leaves.push(arg(args, &format!("--leaf{k}")).expect("one leaf per note").parse::<u64>().unwrap());
+    }
+    let t0 = Instant::now();
+    let c = crate::airs::stmt_case_m1n(&format!("m1n{}@{}@{wseed}", n, leaves.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",")), 0);
+    let (cells, miss, _, h) = scan(&c.airs[0], &c.traces[0], &c.pvs[0], None);
+    eprintln!(
+        "m1n{n} (leaves {:?}): {} / {cells} cells caught; missed {:?}",
+        leaves,
+        cells - miss.len(),
+        &miss[..miss.len().min(10)]
+    );
+    write_vector(
+        &out,
+        &json!({
+            "method": "each main-trace cell + 1, alone; caught if Plonky3's DebugConstraintBuilder reports a failing constraint on row r-1 or r (the only windows that read the cell). Histogram index = first failing constraint (emission order, 0-based).",
+            "witness": {"case": format!("m1n{}@{}@{wseed}", n, leaves.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",")), "leaves": leaves, "witness_seed": wseed},
+            "m1n": {"n": n, "cells": cells, "missed": miss.len(), "first_failing_constraint_histogram": h},
+            "seconds": t0.elapsed().as_secs_f64(),
+            "all_caught": miss.is_empty(),
+        }),
+    );
+    eprintln!("m1nmutate: {}", if miss.is_empty() { "ALL CAUGHT" } else { "MISSES" });
+    if !miss.is_empty() {
+        std::process::exit(1);
+    }
+}
+
+pub fn cmd_witness5(args: &[String]) {
+    let out = arg(args, "--out").expect("--out");
+    let leaf: u64 = arg(args, "--leaf").expect("--leaf").parse().unwrap();
+    let wseed: u64 = arg(args, "--wseed").expect("--wseed").parse().unwrap();
+    let w = witness5(leaf, wseed);
+    let (nf, root) = native5(&w);
+    write_vector(
+        &out,
+        &json!({"leaf_index": w.leaf_index, "nk": vs(&w.nk), "r": vs(&w.r), "bits": w.bits,
+            "siblings": w.sibs.iter().map(|x| vs(x)).collect::<Vec<_>>(), "ctx": vs(&w.ctx),
+            "nf": vs(&nf), "root": vs(&root), "public_values": vs(&public_values5(&w))}),
+    );
+}
+
 pub fn cmd_qcfg(args: &[String]) {
     let out = arg(args, "--out").expect("--out");
     let leaf = 1 << 20;
@@ -748,6 +828,10 @@ pub fn cmd_qcfg(args: &[String]) {
     let proof0 = prove_batch(&cfg0, &inst, &pd0).expect("prove ds=0");
     let ms0 = t0.elapsed().as_millis();
     let tap0 = tap_take();
+    {
+        let dump: Vec<String> = tap0.iter().map(|b| b.iter().map(|x| format!("{x:02x}")).collect::<String>()).collect();
+        std::fs::write("/tmp/tap-ds0.json", serde_json::to_string_pretty(&dump).unwrap()).unwrap();
+    }
     let verify = |cfg: &HCfg40<2>, proof: &p3_batch_stark::BatchProof<HCfg40<2>>, pvs: &Vec<Vec<Val>>, pd: &ProverData<HCfg40<2>>| {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| verify_batch(cfg, &airs, proof, pvs, &pd.common)))
             .map(|r| r.is_ok())

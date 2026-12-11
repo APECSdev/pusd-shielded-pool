@@ -132,10 +132,77 @@ needs a sample-position oracle — the STAP instrumentation is exactly that, and
   armed); `Challenger40` now runs through it.
 - main.rs's `decode-dump` + the PQTAP env dump (superseded by the vector's own tap field).
 
-## The next tranche (the engine proper)
+## STEP 7, PART 2 — THE ENGINE GENERATORS: BUILT, GRADED GREEN, THE PER-INPUT OP/BUDGET TABLE DELIVERED
 
-The model layer is DONE. The generators follow: `genn100`/`gena100` (the CashVM script at
-digest 40 — the 5-lane pushes, the H40 node-hash op sequences, the ×2 kind↔run plan with the
-DS pinned per kind, the FIN push = 256×24 B per proof as the HEAD-size driver), the QRY
-re-split, the per-input op+budget table (the deliverable; the measured input classes above
-are its ingredients), then the gates (9) and the chipnet re-rehearsal.
+`genn100.mjs` / `gena100.mjs` / `layouta100.mjs` — the digest-parameterized copies of r/genn/gena/layouta
+(at digest 32 every branch is inert; the t-8 path stays BYTE-IDENTICAL — GATE 1 re-run green after every
+change: R 118 B, the code blobs, the W covenant, every witness item, every transaction byte = the r/ stack
+on the S2 vector + the 2tx+W plan, both VMs accepting everywhere).
+
+**GATE 2 (the Q100 engine grading, `grade-a100.mjs`): GREEN — all three official pair vectors (leaves
+{0,1,16}), both proofs each (6/6), every R input accepted by both libauth VMs, every budget respected.**
+The negative control (`neg-control.mjs`): proof A under ds=1 program — REJECTED (the PoW binds the DS).
+
+**The measured plan (per proof; the withdrawal-tx plan that PAIRS the ds=0/ds=1 runs is row 8):**
+2 transactions — tx0: HEAD + CODE x3 + FIN + QRY x6 (11 inputs, 89,492 B); tx1: the same + the W slot
+(12 inputs, 89,985 B). R = 177 B (P2S <= 201). nc = 3 (the parts [[0,28],[28,33],[33,76]] — partsOf
+default), 2 queries per QRY input (12 QRY inputs; 3 would exceed the 10,000-B unlocking: L 1,008 +
+PTH 3,080 per query).
+
+**The per-input op/budget table (libauth BCH 2026, op = max(std, cons) + defineBytes, budget = (41 +
+unlocking) x 800):**
+
+| role | unlocking | op-cost | budget | share |
+|---|--:|--:|--:|--:|
+| HEAD (kind 0) | 2,948 B | 1.59M | 2.39M | 66.5% |
+| CODE1/2/3 (kind 0) | 9,999 B (padded) | 6.81M / 5.64M / 6.48M | 8.03M | 84.8% / 70.2% / 80.7% |
+| FIN | 6,462 B | 4.45M | 5.20M | 85.5% |
+| QRY (x6, both kinds) | 8,188 B | 6.22M | 6.58M | 94.5% |
+| HEAD (kind 1) | 2,948 B | 0.66M | 2.39M | 27.6% |
+| CODE (kind 1, trivial) | 9,974 B | 0.31M | 8.01M | 3.9% |
+| W | 817 B | row 8 (the S2 genesis ring holds 32-B roots — the Q100 W/ring rebuild is the covenant-carriers step) | | |
+
+**The honest on-chain cost: 179,477 B per proof = 358,954 B the pair** (~359 KB; ~359,000 sats at
+>= 1 sat/B; ~$0.90 at the $250/BCH reference — above the earlier 250-290 KB estimate: the H40 composite
+doubles every node/transcript hash, the 5-lane witness, and +46 KB over the t-8's 132,904-B plan. The
+QRY inputs are the tightest at 94.5%; the same witness-pad lever applies to them if the sweeps (row 9)
+show variance).
+
+**THE WITNESS PAD (the step-7 cost fix).** The op budget is (41 + unlocking) x 800, and the CODE parts
+at digest 40 land within ~1% of the balanced-blob budget — measured, the best hand-rebalanced 3-part
+split still exceeded one input by 91 ops (the heavy constraints c25-c33 cannot be split at finer than
+constraint granularity). The fix: an INERT PAD ITEM in each CODE input witness (`padBlobs`, digest 40
+only), filling the unlocking to ~10 KB — the budget rises to 8.03M against parts measured <= 6.81M
+(15-30% margins), at +13 KB per proof. The first attempt (a dummy defined function INSIDE the blob)
+broke the program structure globally — the blob is one outer function of nested defines and the pad
+disturbed the define-binding scan; the witness pad (the role DEPTH +1, a plain extra push, checked
+nowhere) is the clean shape.
+
+**The debugging ladder (all measured, the landmines):**
+1. **THE SPLIT-ORDER TRAP (the H40 asm):** CashVM SPLIT pushes (head, tail) with the TAIL on top —
+   `NIP` after SPLIT keeps the TAIL; `20 SPLIT DROP` keeps the head. The first H40 asm used NIP and
+   kept the 12-byte hash tails — every digest wrong. A standalone asm test on the VM (h40fn vs the
+   script) caught it in minutes.
+2. **THE DUPLICATE freshLevel:** gena.mjs carries its OWN copy of the F1-F16 fresh-run functions for
+   the layout-a' walk (genn's `merkleFns` serves the b/b2 layouts) — a digest patch must touch BOTH.
+   The first pass patched only genn's: the record climb hashed plain SHA-256 at digest 40, so every
+   QRY cap comparison failed with a 32-B "digest" against a 40-B cap slice (located via the built-in
+   NOP markers: the death was in the tree walk after q-final).
+3. **THE VECTOR-CTX HARNESS MISMATCH:** the final HEAD runs `ctxCode()` (CTX = SHA-256 of outputs[1..])
+   whenever plan.ctx is not 'witness' — the Q100 pair vectors' proven CTX is not the t-9 payout recipe
+   (the vectors carry no t9_payouts), so the honest grading mode is ctx:'witness'; the ctxCode()
+   production check is exercised in row 8 with the real withdrawal outputs.
+4. **The ACC push prefix is 2 B (4c 18)** — the t-8's LIM arithmetic (10,000 - 3 - 25) was never
+   exercised at the cap; the true per-CODE-input overhead is 32 B.
+5. **The programA cache split:** the harness must build pg with the SAME opts as spendA (a mismatch
+   produced witnesses against a different program's pins — every input failing after the defines).
+6. The r100 walk carries three inert debug marks (w/wf/wc per tree, emitted only under opts.markers).
+
+**The engine files:** `genn100.mjs` (969 L) / `gena100.mjs` (522 L) / `layouta100.mjs` (94 L) /
+`test-engine32.mjs` (GATE 1) / `grade-a100.mjs` (GATE 2 + the table) / `neg-control.mjs` (the DS
+binding) / `dbg-engine.mjs` (the marker harness).
+
+## The next tranche (row 8): the covenant lanes — the withdrawal-tx plan that pairs the ds=0/ds=1 runs
+(one thread vs two, the kind-derived DS vs the per-program constant, the G-binding across the A/B
+boundary), the Q100 W/genesis ring (40-B roots), the d/w carrier lanes — then the gates (9) and the
+chipnet re-rehearsal.

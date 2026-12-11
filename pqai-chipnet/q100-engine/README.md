@@ -308,7 +308,55 @@ measurement) and the 12-lane permutation is ~50% heavier per compression, so the
 be re-measured (a split across inputs is the likely answer — the t-8's own pattern). That plus the chipnet
 re-rehearsal is the next tranche; the genesis100/p12gl reference (this tranche) is its prerequisite.
 
-## The next tranche (row 9): the gates + the d-lane
+## ROW 8 PART 2 — THE IN-SCRIPT P12 (the d-lane prerequisite): PINNED 504/504, THE WORKER MEASUREMENT DECIDED
+
+The t-8 flush runs 41 Poseidon2 compressions IN SCRIPT (S0's 7,567-B blob, 574,314 op/compression, 13 per
+worker). At width 12 the straight-line port measures ~10.5 KB — OVER what a 10,000-B worker unlocking can
+carry — so **the 22 partial rounds are ONE OP_BEGIN/UNTIL loop over an rc data blob riding the ALTSTACK**
+(the blob = 22 chunks × 9 B: the 8 LE value bytes + one 0x00 sign byte so BIN2NUM is sign-safe — a bare
+8-byte chunk with the high bit set decodes NEGATIVE, the VM-number landmine). The altstack discipline
+(hand-derived; the invariant is alt = [counter, rest] with rest ON TOP at every iteration entry):
+`<22> TOALTSTACK <rcblob> TOALTSTACK BEGIN <body> UNTIL FROMALTSTACK DROP FROMALTSTACK DROP`, the body per
+iteration: `FROMALTSTACK 9 SPLIT` (rest → head9 + rest2) → `FROMALTSTACK 1SUB DUP TOALTSTACK` (c−1 parked,
+main keeps a copy) → `roll(rest2) TOALTSTACK` (re-parked ON TOP) → `roll(head9) BIN2NUM` (→ rc) → the
+round body (z0: roll, P MOD, +rc, sbox; S = Σ the 12 lanes; the 12 diag lanes y_i = S + d_i·x_i — lanes
+3/6/9/10/11 need MUL+MOD) → `12 ROLL NOT UNTIL` (the c−1 copy at the lane block's bottom rolls up as the
+exit test; the parked copy is the next counter).
+
+**THE PIN (test-p12.mjs, `p2/results/q100-p2.json`)**: 504/504 inputs agree with p12gl (which is itself
+pinned byte-exact vs the Rust `s2 witness5` dumps) — the full 12-lane perm AND the 5-lane compress; 100/100
+plain rejections (a wrong expected lane ±1/±p). **perm12 = 7,203 B, ~994K op** (min 990,736 / mean 993,979;
+7,420 instructions — fixed); **compress5 = 7,034 B**.
+
+**THE WORKER MEASUREMENT (flush-fit12.mjs, `p2/results/q100-flush-fit.json`)**: the S0 chained-compression
+worker at digest 40 — **nMax = 8 compressions per 10,000-B input** (98.49% of the 8,032,800 budget; 9
+compressions rejected at 100.09%); **per-compression = 983,633 op in-loop** (vs the t-8's 574,314 — the
+1.71x the perm measurement predicted); fixed per input 49,556 BCHN-adjusted. **The k=4 (16-deposit) flush:
+41 compressions → 6 worker inputs → 60,000 B of worker unlockings** (vs the t-8's 4 workers / 40,000 B —
+the flush tx lands ≈ 65-66 KB with D + W; measured exactly in the dpool100 tranche).
+
+**THE LANDMINE LEDGER (four new classes, all recorded in the sources):**
+1. **THE MODEL/BYTES DIVERGENCE**: `raw(parts, pops)` after a ROLL-reorder pops the WRONG name — the
+   model's splice and the bytes' target disagree. EVERY reorder must go through `Stk.roll` (name-based),
+   never a raw SWAP+pop.
+2. **THE LIVE-ARRAY**: `const L = b.st` — the array shifts under the rolls; snapshot `const L = [...b.st]`.
+3. **THE BLOCK-ORDERED EMISSION**: me12 emits PER BLOCK, so outOrder's global order only holds WITHIN a
+   block — outOrder [1..11, 0] leaves lane 0 inside block 0's group (position 3), NOT on top; cross-block
+   layouts need an explicit `st.roll(lanes[0])` (the partial loop needs z0 physically on top).
+4. **THE LAZY-REDUCTION CHECK TRAP**: the last init M_E's outputs are UNREDUCED by design (congruent, not
+   equal) — NUMEQUAL against canonical values fails; reduce (`P MOD`) before comparing (the t-8 carried
+   the same laziness; its checks never hit it because the sboxes reduce).
+Plus the design-time notes: the flat consts JSON (EI[r*12+j] — no nested rounds), and a self-inflicted
+harness bug (a trailing `1` pushed after the final NUMEQUAL — cost a false alarm on an otherwise-green
+me12; the depth-2 "failure" was the check construction, not the code).
+
+**Files (mirrored at `q100-engine/p2/`)**: `p2gl12.mjs` (the generator: me12 = the 3-block M4 form —
+row j = M4·u_{j>>2}, u_b = S + v_b, S[k] = v_0[k]+v_1[k]+v_2[k], applied with p2gl8's 10-add chain per
+block; the looped partials; the finals with the <p> MOD + p + rc entry cleanup) / `test-p12.mjs` (the pin)
+/ `flush-fit12.mjs` (the measurement) / `dbg-me12.mjs` + `dbg-stages.mjs` (the stage bisects — kept for the
+next digest change) / `results/q100-{p2,flush-fit}.json`.
+
+## The next tranche (row 8 part 3): dpool100 — the D covenant at 40 B, the 6-worker flush, W's flush branch + the d-lane
 (one thread vs two, the kind-derived DS vs the per-program constant, the G-binding across the A/B
 boundary), the Q100 W/genesis ring (40-B roots), the d/w carrier lanes — then the gates (9) and the
 chipnet re-rehearsal.

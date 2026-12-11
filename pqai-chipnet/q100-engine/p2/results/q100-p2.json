@@ -1,0 +1,65 @@
+{
+ "stage": "PQAI Q100 (row 8 d-lane)",
+ "what": "Poseidon2-Gl-12 in CashVM (libauth 3.1.0-next.8, BCH 2026 VM) — the looped-partials build",
+ "constants": "../r100/p12-consts.json (the official p3-goldilocks constants; pinned via p12gl.mjs against the Rust s2 witness5 dumps)",
+ "options": {
+  "sbox": "mid",
+  "partials": "BEGIN/UNTIL loop, rc blob on the altstack (22 x 9 B)"
+ },
+ "inputs": 504,
+ "random": 500,
+ "edge": 4,
+ "agree_script_vs_p12gl": 504,
+ "agree_compress5_vs_p12gl": 504,
+ "rejections": {
+  "cases": 100,
+  "rejected": 100
+ },
+ "code_bytes": {
+  "perm12": 7203,
+  "compress5": 7034
+ },
+ "opcost": {
+  "perm12.op": {
+   "min": 990736,
+   "max": 994880,
+   "mean": 994031
+  },
+  "perm12.instr": {
+   "min": 7420,
+   "max": 7420,
+   "mean": 7420
+  },
+  "perm12.arith": {
+   "min": 176980,
+   "max": 179382,
+   "mean": 178690
+  },
+  "perm12.pushed": {
+   "min": 71756,
+   "max": 73502,
+   "mean": 73341
+  },
+  "compress5.op": {
+   "min": 979198,
+   "max": 983301,
+   "mean": 982396
+  },
+  "compress5.instr": {
+   "min": 7321,
+   "max": 7321,
+   "mean": 7321
+  },
+  "compress5.arith": {
+   "min": 176174,
+   "max": 178632,
+   "mean": 177849
+  },
+  "compress5.pushed": {
+   "min": 70924,
+   "max": 72616,
+   "mean": 72448
+  }
+ },
+ "bad": []
+}

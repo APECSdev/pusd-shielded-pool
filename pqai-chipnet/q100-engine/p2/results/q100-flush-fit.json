@@ -1,0 +1,53 @@
+{
+ "stage": "PQAI Q100 (row 8 d-lane)",
+ "what": "width-12 compressions per flush worker input and the flush op-cost table",
+ "codeBytes": 7034,
+ "today": {
+  "nMax": 8,
+  "atMax": {
+   "n": 8,
+   "lockingBytes": 105,
+   "unlockingBytes": 10000,
+   "accepted": true,
+   "txVerify": true,
+   "opCost": 7911586,
+   "defineBytes": 7034,
+   "bchnAdjusted": 7918620,
+   "budget": 8032800,
+   "pctStd": 98.49,
+   "pctBchn": 98.58
+  },
+  "overMax": {
+   "n": 9,
+   "lockingBytes": 106,
+   "unlockingBytes": 10000,
+   "accepted": false,
+   "error": "Program attempted an operation that would exceed the operation cost density limit. Maximum operation cost: 8032800 (density control length: 10041); operation cost following operation: 8032875.",
+   "txVerify": "Unable to verify transaction: error in evaluating input index 0: Program attempted an operation that would exceed the operation cost density limit. Maximum operation cost: 8032800 (density control length: 10041); operation cost following operation: 8032875.",
+   "opCost": 8032875,
+   "defineBytes": 7034,
+   "bchnAdjusted": 8039909,
+   "budget": 8032800,
+   "pctStd": 100,
+   "pctBchn": 100.09
+  },
+  "libauthAloneAcceptsOverMax": false
+ },
+ "perCompressionInLoop": 983633,
+ "fixedPerInput": {
+  "libauth": 42522,
+  "bchnAdjusted": 49556
+ },
+ "table": [
+  {
+   "flush": 16,
+   "k": 4,
+   "perms": 41,
+   "opCostCompressions": 40328953,
+   "opCostWithFixed": 40626289,
+   "inputs10k": 6,
+   "bytesInputs10k": 60000,
+   "permsPerDeposit": 2.56
+  }
+ ]
+}

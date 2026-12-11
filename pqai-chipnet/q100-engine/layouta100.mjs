@@ -34,15 +34,19 @@ export function programA(vk, pis, plan, opts = {}) {
 // The ACC (the CODE inputs' accumulator pushes) rides the OPENER txs only (slot 0 and slot 2).
 export function witnessesA(vk, plan, pg, encs, pis) {
   const hl = vk.h / 8;
-  const root = u64s(pis.slice(0, hl)), nf = u64s(pis.slice(hl, 2 * hl)), ctx = u64s(pis.slice(2 * hl, 2 * hl + 4));
+  const m = vk.m1n ?? 1;
+  const root = u64s(pis.slice(0, hl));
+  const nfs = Array.from({length: m}, (_, i) => u64s(pis.slice(hl * (1 + i), hl * (2 + i))));
+  const ctx = u64s(pis.slice(hl * (1 + m), hl * (1 + m) + 4));
+  const tailMap = (k) => (k === 'ROOT' ? root : k === 'CTXW' ? ctx : m === 1 && k === 'NF' ? nfs[0] : /^NF[0-9]+$/.test(k) ? nfs[+k.slice(2)] : undefined);
   return plan.txs.map((tx, t) => {
     const opener = t === 0 || (plan.pair && t === 2);
     const enc = plan.pair ? encs[t >> 1] : encs;
     const wit = [
-      pg.hItems.map(([k]) => (k === 'ROOT' ? root : k === 'NF' ? nf : k === 'CTXW' ? ctx : enc.PT[k])),
+      pg.hItems.map(([k]) => (tailMap(k) ?? enc.PT[k])),
       ...pg.code.map((c, j) => (pg.padW ? (opener ? [c, Buffer.alloc(pg.padW[j]), enc.ACC[j]] : [c, Buffer.alloc(pg.padW[j])]) : (opener ? [c, enc.ACC[j]] : [c]))),
-      [enc.PT.FIN, enc.TBL],
-      ...tx.qry.map(([lo, hi]) => { const it = []; for (let q = lo; q < hi; q++) it.push(enc.L[q], enc.PTH[q]); return it; }),
+      (pg.padF ? [enc.PT.FIN, enc.TBL, Buffer.alloc(pg.padF)] : [enc.PT.FIN, enc.TBL]),
+      ...tx.qry.map(([lo, hi]) => { const it = []; for (let q = lo; q < hi; q++) it.push(enc.L[q], enc.PTH[q]); if (pg.padQ) it.push(Buffer.alloc(pg.padQ)); return it; }),
     ];
     if (plan.pair && t === 2) wit.push([Buffer.alloc(9_990)]);   // the baton input (the trivial role; the pad buys the op budget)
     return wit;
@@ -137,10 +141,15 @@ export function spendPair(vk, plan, proofA, proofB, pis, outputs, opts = {}) {
 }
 // the statement receipt commitment: 2 || SHA256(TTAG || ROOT || NF || CTXW || 2) — the JS side of gena100's RCPT
 export function receiptOf(pis) {
-  // the JS side of gena100's RCPT: 2 || SHA256(TTAG || ROOT || NF || CTXW || 2) — a SINGLE SHA-256 (the script's
-  // op is OP_SHA256; libauth's hash256 helper is the DOUBLE hash — the measured mismatch class)
+  // the JS side of gena100's RCPT: 2 || SHA256(TTAG || ROOT || NF_0..NF_{N-1} || CTXW || 2) — a SINGLE SHA-256
+  // (the script's op is OP_SHA256; libauth's hash256 helper is the DOUBLE hash — the measured mismatch class).
+  // N derives from the lane count (9 + 5N at digest 40): N = 1 is the deployed single-note shape.
   const TTAG = Buffer.from('pq-stark-batch/thread');
-  const h = createHash('sha256').update(Buffer.concat([TTAG, u64s(pis.slice(0, 5)), u64s(pis.slice(5, 10)), u64s(pis.slice(10, 14)), Buffer.from([2])])).digest();
+  const m = (pis.length - 9) / 5;
+  const parts = [TTAG, u64s(pis.slice(0, 5))];
+  for (let i = 0; i < m; i++) parts.push(u64s(pis.slice(5 + 5 * i, 10 + 5 * i)));
+  parts.push(u64s(pis.slice(5 + 5 * m, 9 + 5 * m)), Buffer.from([2]));
+  const h = createHash('sha256').update(Buffer.concat(parts)).digest();
   return Buffer.concat([Buffer.from([2]), h]);
 }
 

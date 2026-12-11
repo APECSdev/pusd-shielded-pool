@@ -189,7 +189,11 @@ export function makeGenN(vk, stmt, opts = {}) {
     if (pool) {
       if (stmt.root === 'witness') S.roll('ROOT'); else S.push(Buffer.concat(stmt.root.map(le8)), 'x');
       S.raw(['CAT'], 2, ['d']);
-      S.roll('NF'); S.raw(['CAT'], 2, ['d']); S.roll('CTXB'); S.raw(['CAT'], 2, ['d']);
+      // M1-N: every NF_i concatenates in pv order (N = 1 is the single-note shape)
+      for (const k of (vk.m1n ?? 1) === 1 ? ['NF'] : Array.from({length: vk.m1n}, (_, i) => `NF${i}`)) {
+        S.roll(k); S.raw(['CAT'], 2, ['d']);
+      }
+      S.roll('CTXB'); S.raw(['CAT'], 2, ['d']);
     } else if (vk.nPub) { S.roll('PIW'); S.raw(['CAT'], 2, ['d']); }
     if (vk.hasPre) { S.push(vk.preCap, 'x'); S.raw(['CAT'], 2, ['d']); }
     S.raw(comp ? [F.H40, 'INVOKE', 'DUP'] : ['SHA256', 'DUP'], 1, ['d', 'r']);

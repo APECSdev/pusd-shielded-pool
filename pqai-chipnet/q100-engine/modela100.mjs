@@ -22,7 +22,11 @@ export function vkxA(v) {
   const vk = vkxN(v, {stmt: 'pool', allowCap: true});
   if (vk.inst.length !== 1 || vk.heights.length !== 1 || vk.hasLookups || vk.hasPre || !vk.zk) throw new Error("layout a': M1 shape only (one table, one height, ZK)");
   if (vk.trees.some((t) => t.B !== 0)) throw new Error("layout a': no injection");
-  if (vk.stmt !== 'pool' || vk.nPub !== 12 && vk.nPub !== 14) throw new Error("layout a': the M1 statement (12 or 14 public values: ROOT, NF, CTX)");
+  // M1-N: nPub = 9 + 5N at digest 40 (N = 1 the deployed single-note, 2 or 4 the multi-note
+  // withdrawal); 12 = the t-8 four-lane single note. The M1-N note count rides the VK.
+  vk.m1n = vk.digest === 40 ? (vk.nPub - 9) / 5 : 1;
+  if (vk.stmt !== 'pool' || ![12, 14, 19, 29].includes(vk.nPub) || ![1, 2, 4].includes(vk.m1n))
+    throw new Error("layout a': the M1/M1-N statement (12, or 14/19/29 = 9+5N public values: ROOT, NF_0..NF_{N-1}, CTX)");
   vk.pathB = vk.trees.reduce((s, t) => s + (t.depth - t.capH) * vk.h, 0);
   vk.idxB = Math.ceil((vk.logH + 1) / 8);
   vk.tblLayout = tblLayout(vk);

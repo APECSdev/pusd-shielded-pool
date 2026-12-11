@@ -68,10 +68,16 @@ export function buildA(vk, pis, plan, opts = {}) {
   const FIN_IN = nc + 1, QRY0 = nc + 2;
 
   // ---------------- item layouts ----------------
-  const hItems = [...vk.ptItems.filter(([k]) => k !== 'FIN'), ['ROOT', h], ['NF', h], ['CTXW', 32]];
-  const fItems = [['FIN', vk.L * e8], ['TBL', vk.tblB]];
+  // M1-N: the tail carries N nullifiers - ROOT, NF_0..NF_{N-1}, CTXW (vk.m1n; N = 1 is the
+  // deployed single-note shape, byte-identical).
+  const NF_NAMES = Array.from({length: vk.m1n}, (_, i) => (vk.m1n === 1 ? 'NF' : `NF${i}`));
+  // the NF lane names per note (u64 lanes, checked < p in the transcript absorb): N = 1 keeps
+  // the deployed names nf0..nf4 byte-identical; N > 1 uses nf<i>_<lane>.
+  const NFL = (i) => names(vk.m1n === 1 ? 'nf' : `nf${i}_`, h / 8);
+  const hItems = [...vk.ptItems.filter(([k]) => k !== 'FIN'), ['ROOT', h], ...NF_NAMES.map((k) => [k, h]), ['CTXW', 32]];
+  const fItems = [['FIN', vk.L * e8], ['TBL', vk.tblB], ...((opts.padFin && h === 40) ? [['PADF', 128]] : [])];  // PADF is declared later - the same expression here
   const hNames = hItems.map(([k]) => k);
-  const tRegion = [...vk.ptItems.map(([k]) => k), 'ROOT', 'NF', 'CTXW'];
+  const tRegion = [...vk.ptItems.map(([k]) => k), 'ROOT', ...NF_NAMES, 'CTXW'];
   const cleanup = (S) => { if (!S.st.length) S.push(0, 'z'); S.raw(['BEGIN', 'DROP', 'DEPTH', 'NOT', 'UNTIL'], S.st.length); S.push(1); };
   const dropAllBut = (S, keep) => { for (const x of [...S.st]) if (!keep.some((k) => (k instanceof RegExp ? k.test(x) : k === x))) S.drop(x); };
   // a shared function over a region (names on top of the stack, moved into canonical order first)
@@ -97,32 +103,36 @@ export function buildA(vk, pis, plan, opts = {}) {
   const receipt = (S) => {
     if (!F.RCPT) {
       const r = new Stk([]);
-      const tailLen = (h + 1) * 2 + 33;
+      const m = vk.m1n;                       // the note count of the statement
+      const tailLen = (m + 1) * (h + 1) + 33; // (N+1) digest pushes + the 33-B CTXW push
       r.raw([0, 'INPUTBYTECODE', 'SIZE', tailLen, 'SUB', 'SPLIT', 'NIP'], 0, ['T']);
       // the W covenant's own tail-parse pattern: front extraction, the items accumulate BELOW, the tail stays on top
-      for (const [name, len] of [['ROOT', h], ['NF', h], ['CTXW', 32]]) {
+      const tailItems = [['ROOT', h], ...NF_NAMES.map((k) => [k, h]), ['CTXW', 32]];
+      for (const [name, len] of tailItems) {
         const last = name === 'CTXW';
         r.raw([1, 'SPLIT', 'SWAP', Uint8Array.of(len === h ? (h === 40 ? 0x28 : 0x20) : 0x20), 'EQUALVERIFY'], 1, [last ? name : 'T']);
         if (!last) r.raw([len, 'SPLIT'], 1, [name, 'T']);
       }
-      if (r.st.join() !== 'ROOT,NF,CTXW') throw new Error('receipt parse: ' + r.st.join());
-      // OP_CAT pops x (the top) and y, pushing y || x — the stack [ROOT, NF, CTXW] folds RIGHT-TO-LEFT with no
+      if (r.st.join() !== ['ROOT', ...NF_NAMES, 'CTXW'].join()) throw new Error('receipt parse: ' + r.st.join());
+      // OP_CAT pops x (the top) and y, pushing y || x — the stack folds RIGHT-TO-LEFT with no
       // rolls (rolling first inverts the pair order — the measured receipt-mismatch class)
       r.raw([Uint8Array.of(2), 'CAT'], 1, ['TD']);     // TD = CTXW || 2
-      r.raw(['CAT'], 2, ['TD']);                       // TD = NF || CTXW || 2
-      r.raw(['CAT'], 2, ['TD']);                       // TD = ROOT || NF || CTXW || 2
+      for (let i = 0; i < m + 1; i++) r.raw(['CAT'], 2, ['TD']); // TD = NF_{m-1} || ... || NF_0 || ROOT || ... || 2
       r.raw([TTAG, 'SWAP', 'CAT', 'SHA256', Uint8Array.of(2), 'SWAP', 'CAT'], 1, ['RC']);
       if (r.st.join() !== 'RC') throw new Error('receipt contract [] -> [RC]; got ' + r.st.join());
       F.RCPT = defFn('RCPT', r.bytes());
     }
     S.raw([F.RCPT, 'INVOKE'], 0, ['RC']);
   };
-  const parseFin = (S) => S.raw([parser('PARSE_F', FIN_IN, fItems), 'INVOKE'], 0, ['FIN', 'TBL']);
+  // the FIN pad rides the FIN input's unlocking; PARSE_F parses it (the "nothing after the last
+  // item" rule) and parseFin drops it - every caller's stack shape is the unpadded one.
+  const parseFin = (S) => { S.raw([parser('PARSE_F', FIN_IN, fItems), 'INVOKE'], 0, ['FIN', 'TBL', ...(PADF ? ['PADF'] : [])]); if (PADF) S.drop('PADF'); };
   // transcript: ROOT lanes (< p), NF lanes (< p), CTX lanes (< 2^56), then the S5 transcript (keeps ROOTS OOD FROOTS
   // FIN; G kept)
   const trn = (S) => shared(S, 'TRN', tRegion, (s) => {
     s.pick('ROOT'); s.raw(['BEGIN', 8, 'SPLIT', 'SWAP', B0, 'CAT', 'BIN2NUM', 'DUP', P, 'LESSTHAN', 'VERIFY', 'SWAP', 'SIZE', 'NOT', 'UNTIL', 'DROP'], 1, names('rt', h / 8));
-    s.pick('NF'); s.raw(['BEGIN', 8, 'SPLIT', 'SWAP', B0, 'CAT', 'BIN2NUM', 'DUP', P, 'LESSTHAN', 'VERIFY', 'SWAP', 'SIZE', 'NOT', 'UNTIL', 'DROP'], 1, names('nf', h / 8));
+    // M1-N: every NF_i absorbs in order (the same lane rules)
+    for (const [i, k] of NF_NAMES.entries()) s.pick(k), s.raw(['BEGIN', 8, 'SPLIT', 'SWAP', B0, 'CAT', 'BIN2NUM', 'DUP', P, 'LESSTHAN', 'VERIFY', 'SWAP', 'SIZE', 'NOT', 'UNTIL', 'DROP'], 1, NFL(i));
     s.roll('CTXW'); s.raw(['SIZE', 32, 'NUMEQUALVERIFY', ...[0, 1, 2, 3].map((k) => ['DUP', 8 * k + 7, 'SPLIT', 'NIP', 1, 'SPLIT', 'DROP', B0, 'EQUALVERIFY']).flat()], 1, ['CTXB']);
     g.transcript(s);
   });
@@ -137,7 +147,7 @@ export function buildA(vk, pis, plan, opts = {}) {
   // region [OOD al ze nf0..3] -> [al nf.. Dd sel.. periodic.. opened values]
   const perNames = I.periodic.map((_, k) => names(`pa${k}_`, D));
   const used = new Set(I.dag.nodes.map((nd) => `${nd.op}:${nd.row ?? ''}`));
-  const airPre = (S) => shared(S, 'AIRPRE', ['OOD', ...alpha, ...zeta, ...names('nf', h / 8)], (s) => {
+  const airPre = (S) => shared(S, 'AIRPRE', ['OOD', ...alpha, ...zeta, ...NF_NAMES.flatMap((_, i) => NFL(i))], (s) => {
     const b = new PB(D, F);
     const needZ = new Set([I.logN, ...I.periodic.map((pc) => I.logN - pc.lm)]);
     const zp = {0: zeta}; let cur = zeta;
@@ -199,9 +209,11 @@ export function buildA(vk, pis, plan, opts = {}) {
       case 'is_last_row': return {ext: names('sl', D)};
       case 'is_transition': return {ext: names('st', D)};
       case 'public': {
-        const j = I.pubOff + nd.col;
-        if (j < h / 8) return {base: `rt${j}`};
-        if (j < 2 * (h / 8)) return {base: `nf${j - h / 8}`};
+        // M1-N: pv = ROOT[hl] || NF_0[hl] .. NF_{N-1}[hl] || CTX[4]; the DAG never reads CTX
+        const j = I.pubOff + nd.col, hl = h / 8;
+        if (j < hl) return {base: `rt${j}`};
+        if (j < hl * (1 + vk.m1n))
+          return {base: vk.m1n === 1 ? `nf${j - hl}` : `nf${Math.floor((j - hl) / hl)}_${(j - hl) % hl}`};
         throw new Error('DAG reads CTX');
       }
       case 'const': return {k: BigInt(nd.v)};
@@ -340,6 +352,10 @@ export function buildA(vk, pis, plan, opts = {}) {
   };
   // CODE (kind 0): constraint range j
   const PADW = !!(opts.padBlobs && h === 40);   // Q100: an inert witness pad item per CODE input (see the return below)
+  // M1-N: inert pads on the FIN and QRY inputs (the wider m1n traces push those roles past
+  // their (41 + unlocking) x 800 op budgets; ~128 B buys ~102K op). Digest 32 unpadded.
+  const PADF = !!(opts.padFin && h === 40);
+  const PADQ = !!(opts.padQry && h === 40);
   const codeRole = (j) => {
     const S = new Stk(PADW ? ['BLOB', 'PADW', 'ACC'] : ['BLOB', 'ACC']);
     S.emit('DEPTH', PADW ? 3 : 2, 'NUMEQUALVERIFY');
@@ -348,7 +364,7 @@ export function buildA(vk, pis, plan, opts = {}) {
     mark(S, 'entry');
     trn(S);
     mark(S, 'transcript');
-    dropAllBut(S, ['BLOB', 'ACC', 'OOD', ...alpha, ...zeta, /^nf\d$/, /^rt\d$/]);
+    dropAllBut(S, ['BLOB', 'ACC', 'OOD', ...alpha, ...zeta, /^nf\d+(_\d+)?$/, /^rt\d$/]);
     airPre(S);
     mark(S, 'air-pre');
     const res = g.dagProgram(S, I, leafOf, {alpha, Dd: names('Dd', D)}, {part: parts[j - 1]});
@@ -361,8 +377,8 @@ export function buildA(vk, pis, plan, opts = {}) {
   };
   // FIN: the published constants
   const finRole = () => {
-    const S = new Stk(['FIN', 'TBL']);
-    S.emit('DEPTH', 2, 'NUMEQUALVERIFY');
+    const S = new Stk(PADF ? ['FIN', 'TBL', 'PADF'] : ['FIN', 'TBL']);
+    S.emit('DEPTH', PADF ? 3 : 2, 'NUMEQUALVERIFY');
     for (const [x, len] of fItems) { S.pick(x); S.raw(['SIZE', 'NIP', len, 'NUMEQUALVERIFY'], 1); }
     parseHead(S);
     mark(S, 'entry');
@@ -450,7 +466,7 @@ export function buildA(vk, pis, plan, opts = {}) {
   const tblNames = vk.tblLayout.flatMap(([nm, n]) => (n === 1 && !/_$/.test(nm) && nm !== 'idx' ? [nm] : names(nm, n)));
   const qryRole = () => {
     const S = new Stk(['lo', 'hi']);
-    S.pick('hi'); S.pick('lo'); S.raw(['SUB', 2, 'MUL', 3, 'ADD', 'DEPTH', 'NUMEQUALVERIFY'], 2);
+    S.pick('hi'); S.pick('lo'); S.raw(['SUB', 2, 'MUL', PADQ ? 4 : 3, 'ADD', 'DEPTH', 'NUMEQUALVERIFY'], 2);
     parseHead(S); parseFin(S);
     dropAllBut(S, ['lo', 'hi', 'ROOTS', 'FROOTS', 'FIN', 'TBL']);
     // TBL -> numbers: Q indices (idxB bytes), then u64 values
@@ -600,7 +616,8 @@ export function buildA(vk, pis, plan, opts = {}) {
   if (redeem.length > 201) throw new Error(`R is ${redeem.length} B > 201 (P2S)`);
   const defineBytes = code.reduce((a, c) => a + c.length, 0) + [...fns.values()].reduce((a, f) => a + f.body.length, 0);
   const padW = PADW ? code.map((c) => Math.max(0, 10_000 - 32 - c.length)) : null;   // 3+blob + 3+pad + 2+24 <= 10,000
-  return {code, redeem, fns, g, nc, parts, hItems, fItems, inCount, wIdx, FIN_IN, QRY0, codeTotal: total, defineBytes, padW,
+  const padF = PADF ? 128 : null, padQ = PADQ ? 128 : null;
+  return {code, redeem, fns, g, nc, parts, hItems, fItems, inCount, wIdx, FIN_IN, QRY0, codeTotal: total, defineBytes, padW, padF, padQ,
     fnSizes: [...fns.entries()].map(([n, f]) => [n, f.body.length]).sort((a, b) => b[1] - a[1])};
 }
 const le8b = (x) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(x)); return b; };

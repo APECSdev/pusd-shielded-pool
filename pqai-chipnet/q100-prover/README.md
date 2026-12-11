@@ -5,7 +5,7 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
 `0d803737`). The blueprint is `../PQAI-Q100-BUILD-SPEC.md`; the verdict motivating it is
 `../PQAI-SOUNDNESS-AND-EXTRACTABILITY.md` §4.3.
 
-## State at this commit (build-spec steps 1–5 DONE: the permutation, the hash family, THE M1 AIR, the Q128 configuration, and THE ×2 EMISSION + THE LANE-DIGESTED WIRE)
+## State at this commit (build-spec steps 1–6 DONE: the permutation, the hash family, THE M1 AIR, the Q128 configuration, THE ×2 EMISSION + THE LANE-DIGESTED WIRE, and THE VECTORS + THE λ RE-MEASURE GATE)
 
 - **`stmt.rs`**: the width-12 machinery is IN and PINNED —
   `perm12` (RC_12 + the M4 three-block M_E + diag12+J M_I, hand-lifted from
@@ -83,6 +83,25 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
   rayon). The pair vectors live on the VM at `prover/vectors/Q100/m1q100-pair-Q128-seed7{,-sweep}.json`.
   The t-8 regression after the codec change: `s2 selftest` ALL PASS + the three stored
   Z128_cap5 vectors re-verify 3/3.
+- **THE VECTORS + THE λ RE-MEASURE GATE (step 6) — DONE AND PASSED**: the official Q100 vector
+  set = the pair TRIPLE at leaves {0, 1, 16} (wseed 0, seed 900 — the t-9 precedent; the
+  `m1q100-pair-{0,1,16}-Q128.json` files, each both DS proofs of the same statement) + the
+  seed-7 pair + the seed-7 sweep vector (the step-5 artifacts, kept as the deep gate). **`check`
+  re-verifies ALL FIVE: 119 cases, 0 unexpected** (every valid proof under its own challenger,
+  every tampered case rejected, the cross-rejects, the byte divergence). **THE λ RE-MEASURE**:
+  `params8.py --asbuilt` over the vector tree (the byte-model view of the VK equals the exported
+  shape 8/8 — the Q100 group included). Measured, per proof: **λ_IOP 128.06, binding fold1,
+  m=5 — IDENTICAL to the deployed set's binding round**; the widened circuit (w 17→25, C 53→76,
+  deg 4; quotient coefficients 94→110) cost only −0.52 in ali (174.42) and −0.23 in batch
+  (136.10); deep 155.17, fold1 128.06, query 128.70 unchanged. **No PoW bump needed** (the
+  +1–2-bit contingency did not trigger), and the per-proof λ RISES 128 → 128.06 (the h=40
+  digest term 160, strict 159.2, no longer caps). **The combined Q100 ledger, measurement-backed**:
+  classical 2 × 128.06 = 256.12; halved quantum fold1 64.03 → combined 128.06; BHT at h=40 =
+  106.67 binds → **λ^Q ≈ 106.7 ≥ 100**. Record: `../q100-asbuilt8-output.txt` (+ the
+  deployed-era output preserved on the VM as `asbuilt8-output.t8-deployed.*`). Vector sha256s:
+  `m1q100-pair-0-Q128.json` 2be3b639…fddb4 · `m1q100-pair-1-Q128.json` 8d2df6e7…c55d9b2af ·
+  `m1q100-pair-16-Q128.json` 9e3c6681…327678a · `m1q100-pair-Q128-seed7.json` 3460cfe7…5eef511 ·
+  `m1q100-pair-Q128-seed7-sweep.json` 309600d1…4ad73d29.
 - Build: `cargo build --release` green on the VM. The s2.rs harness extensions: the Q100
   blocks in cmd_selftest/cmd_mutate/cmd_forced/cmd_pvs (the forced block sits before the
   `run` closure — two closures cannot both capture all/rows; an intermediate file-corruption
@@ -95,5 +114,4 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
    session; the witness-vs-trace oracle is the same `native`-equality + `full_check`
    pattern the t-8 selftest uses).
 4. cfg.rs: the Q100 set + the H40 composites + TapH40 + the DS field.
-6. Vectors + **the `params8.py --asbuilt` re-measure gate** (next).
-7–10. The engine, the covenant lanes, the gates, the rehearsal.
+7–10. The engine, the covenant lanes, the gates, the rehearsal (next: 7, the engine).

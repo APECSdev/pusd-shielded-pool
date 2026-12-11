@@ -1,0 +1,18 @@
+Track 8 S8: lambda for every (shape, parameter set) the on-chain scripts were tested on, rebuilt from VK data in
+the committed vectors. JB, powers batching by BCIKS20 Thm 7.2 (FRI step proved in BATCHING-PROOF.md; internally reviewed, not externally); digest term 128 (strict 127.21).
+vectors read: 8; byte-model view of the VK equals the exported shape: 8/8
+
+Q128: m1q100(depth=30, log_n=10) [n 2^10, w 25, pre 0, C 76, deg 4]
+   vectors 5: Q100/m1q100-pair-0-Q128.json, Q100/m1q100-pair-1-Q128.json, Q100/m1q100-pair-16-Q128.json, Q100/m1q100-pair-Q128-seed7-sweep.json ...
+   t by height {20: 110}; schedule [3]; checks: strict True, full-arity True, hiding True
+   lambda_IOP 128.06 (binding fold1, m=5); lambda 128.06; rounds: ali 174.42, deep 155.17, batch 136.10, fold1 128.06, query 128.70
+Z128+cap=5: m1(depth=30, log_n=10) [n 2^10, w 17, pre 0, C 53, deg 4]
+   vectors 3: S2/m1-t9-0-Z128_cap5.json, S2/m1-t9-1-Z128_cap5.json, S2/m1-t9-16-Z128_cap5.json
+   t by height {20: 94}; schedule [3]; checks: strict True, full-arity True, hiding True
+   lambda_IOP 128.06 (binding fold1, m=5); lambda 128; rounds: ali 174.94, deep 155.17, batch 136.33, fold1 128.06, query 128.70
+
+M1: S0 tables vs as-built DAG/shape: identical
+
+Dependence on powers batching (BCIKS20 Thm 7.2; BATCHING-PROOF.md, internally reviewed, not externally) and its curve extensions:
+  M1 / Z128: batch round 136.33 (margin +8.33 bits over 128; the (t_h - 1) powers factor costs -6.54 bits against independent challenges, 142.87); roll-in rounds none
+  M2 / Z128-g cpow 3: batch round 135.15 (margin +7.15 bits over 128; the (t_h - 1) powers factor costs -6.72 bits against independent challenges, 141.87); roll-in rounds ['fold1']; fold1 128.87 (margin +0.87)

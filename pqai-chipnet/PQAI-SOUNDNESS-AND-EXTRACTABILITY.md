@@ -193,12 +193,18 @@ back-to-back by the script.**
 | BHT ceiling (h = 40) | 106.67 | 106.67 |
 | **λ^Q** | — | **≈ 106.7** (the digest binds; 6.67 bits of margin) |
 
-**The re-measure gate.** Widening the AIR's digest lanes changes the hash circuit; the
-per-round terms must be re-run on the Q100 build (`params8.py` against the new vectors).
-The expectation is λ_IOP ≈ 128 ± a fraction of a bit at the same geometry — the sweep's
-structural conclusion (fold geometry, not digest width, sets the ceiling) is unaffected —
-but the gate is mandatory before any Q100 claim is published. The PoW sites may need +1–2
-bits if the raw fold1 term shifts down.
+**The re-measure gate — PASSED (2026-12-10, measured on the as-built Q100 vectors).**
+Widening the AIR's digest lanes changes the hash circuit; the per-round terms were re-run on
+the Q100 build (`params8.py --asbuilt` over the committed pair vectors, 8/8 byte-model ==
+exported-shape). **Measured: λ_IOP 128.06, binding fold1, m=5 — IDENTICAL to the deployed
+set's binding round.** The widened circuit (w 17→25, C 53→76, deg 4; the quotient
+coefficients grew 94→110) cost only −0.52 in ali (174.42) and −0.23 in batch (136.10);
+deep (155.17), fold1 (128.06) and query (128.70) are unchanged. **No PoW bump was needed**
+(the +1–2-bit contingency did not trigger), and the per-proof λ RISES 128 → 128.06 (the
+h = 40 digest term 160, strict 159.2, no longer caps). The §4.3 table stands as published,
+now measurement-backed: combined classical 2 × 128.06 = 256.12; halved quantum fold1
+64.03 → combined 128.06; BHT 106.67 binds; **λ^Q ≈ 106.7 ≥ 100 — confirmed by measurement**
+(record: `q100-asbuilt8-output.txt` + the vector hashes in `q100-prover/README.md`).
 
 **Costs (measured base, doubled honestly).** The a′ M1 proof measures ~74–79 KB; two
 proofs ≈ 150 KB at the current digest, ~170–190 KB with the 5-element lanes. The

@@ -1,0 +1,206 @@
+{
+ "vectors": [
+  {
+   "file": "Q100/m1q100-pair-0-Q128.json",
+   "shape_agrees": true,
+   "errors": []
+  },
+  {
+   "file": "Q100/m1q100-pair-1-Q128.json",
+   "shape_agrees": true,
+   "errors": []
+  },
+  {
+   "file": "Q100/m1q100-pair-16-Q128.json",
+   "shape_agrees": true,
+   "errors": []
+  },
+  {
+   "file": "Q100/m1q100-pair-Q128-seed7-sweep.json",
+   "shape_agrees": true,
+   "errors": []
+  },
+  {
+   "file": "Q100/m1q100-pair-Q128-seed7.json",
+   "shape_agrees": true,
+   "errors": []
+  },
+  {
+   "file": "S2/m1-t9-0-Z128_cap5.json",
+   "shape_agrees": true,
+   "errors": []
+  },
+  {
+   "file": "S2/m1-t9-1-Z128_cap5.json",
+   "shape_agrees": true,
+   "errors": []
+  },
+  {
+   "file": "S2/m1-t9-16-Z128_cap5.json",
+   "shape_agrees": true,
+   "errors": []
+  }
+ ],
+ "groups": {
+  "Q100/m1q100-pair-0-Q128.json": {
+   "files": [
+    "Q100/m1q100-pair-0-Q128.json",
+    "Q100/m1q100-pair-1-Q128.json",
+    "Q100/m1q100-pair-16-Q128.json",
+    "Q100/m1q100-pair-Q128-seed7-sweep.json",
+    "Q100/m1q100-pair-Q128-seed7.json"
+   ],
+   "set": {
+    "name": "Q128",
+    "D": 3,
+    "log_blowup": 9,
+    "max_log_arity": 3,
+    "log_final_poly_len": 8,
+    "Q": 24,
+    "query_pow": 24,
+    "commit_pow": 2,
+    "batch_pow": 20,
+    "ood_pow": 0,
+    "lookup_pow": 0,
+    "zk": true,
+    "rc": 3,
+    "salt": 2,
+    "cap": 0,
+    "digest": 40
+   },
+   "tables": [
+    {
+     "name": "m1q100(depth=30, log_n=10)",
+     "log_n": 10,
+     "width": 25,
+     "main_next": true,
+     "pre_width": 0,
+     "pre_next": false,
+     "num_constraints": 76,
+     "max_deg": 4,
+     "num_lookups": 0,
+     "interactions_per_row": 0,
+     "bus_width": 0,
+     "public_values": 14,
+     "periodic": 15
+    }
+   ],
+   "checks_ok": true,
+   "soundness": {
+    "m": 5,
+    "rounds": {
+     "ali": 174.42,
+     "deep": 155.17,
+     "batch": 136.1,
+     "fold1": 128.06,
+     "query": 128.7
+    },
+    "lam_iop": 128.06,
+    "binding": "fold1",
+    "lam": 128.06,
+    "lam_strict": 128.06,
+    "label": "JB, powers batching by BCIKS20 Thm 7.2 (FRI step proved in BATCHING-PROOF.md; internally reviewed, not externally)"
+   },
+   "security_set": true
+  },
+  "S2/m1-t9-0-Z128_cap5.json": {
+   "files": [
+    "S2/m1-t9-0-Z128_cap5.json",
+    "S2/m1-t9-1-Z128_cap5.json",
+    "S2/m1-t9-16-Z128_cap5.json"
+   ],
+   "set": {
+    "name": "Z128+cap=5",
+    "D": 3,
+    "log_blowup": 9,
+    "max_log_arity": 3,
+    "log_final_poly_len": 8,
+    "Q": 24,
+    "query_pow": 24,
+    "commit_pow": 2,
+    "batch_pow": 20,
+    "ood_pow": 0,
+    "lookup_pow": 0,
+    "zk": true,
+    "rc": 3,
+    "salt": 2,
+    "cap": 5,
+    "digest": 32
+   },
+   "tables": [
+    {
+     "name": "m1(depth=30, log_n=10)",
+     "log_n": 10,
+     "width": 17,
+     "main_next": true,
+     "pre_width": 0,
+     "pre_next": false,
+     "num_constraints": 53,
+     "max_deg": 4,
+     "num_lookups": 0,
+     "interactions_per_row": 0,
+     "bus_width": 0,
+     "public_values": 12,
+     "periodic": 11
+    }
+   ],
+   "checks_ok": true,
+   "soundness": {
+    "m": 5,
+    "rounds": {
+     "ali": 174.94,
+     "deep": 155.17,
+     "batch": 136.33,
+     "fold1": 128.06,
+     "query": 128.7
+    },
+    "lam_iop": 128.06,
+    "binding": "fold1",
+    "lam": 128,
+    "lam_strict": 127.21,
+    "label": "JB, powers batching by BCIKS20 Thm 7.2 (FRI step proved in BATCHING-PROOF.md; internally reviewed, not externally)"
+   },
+   "security_set": true
+  }
+ },
+ "hand_tables": {
+  "M1": []
+ },
+ "dependence": {
+  "M1 / Z128": {
+   "rounds": {
+    "ali": 174.94,
+    "deep": 155.17,
+    "batch": 136.33,
+    "fold1": 128.06,
+    "query": 128.7
+   },
+   "margins": {
+    "batch": 8.33,
+    "fold1": 0.06
+   },
+   "rollin_rounds": [],
+   "batch_independent": 142.87
+  },
+  "M2 / Z128-g cpow 3": {
+   "rounds": {
+    "logup": 174.54,
+    "ali": 174.34,
+    "deep": 155.07,
+    "batch": 135.15,
+    "fold1": 128.87,
+    "fold2": 135.06,
+    "query": 128.7
+   },
+   "margins": {
+    "batch": 7.15,
+    "fold1": 0.87,
+    "fold2": 7.06
+   },
+   "rollin_rounds": [
+    "fold1"
+   ],
+   "batch_independent": 141.87
+  }
+ }
+}

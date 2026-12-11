@@ -105,7 +105,7 @@ quantum model — was computed by the write-up and lands under 100; route 2 — 
 parallel repetition + every binding digest widened to h=40 — is CONFIRMED and building; the naive
 re-parameterization route was closed by the tranche-1 sweep measurement — the deployed Z128 geometry
 is near-optimal).** The build of record is **`PQAI-Q100-BUILD-SPEC.md`** (the 10-step code-touch
-list); **steps 1–5 are DONE and gated** (see `q100-prover/README.md`): (1) the width-12
+list); **steps 1–6 are DONE and gated** (see `q100-prover/README.md`): (1) the width-12
 Poseidon2-Goldilocks permutation, crate-pinned by a 10,002/10,002 differential selftest;
 (2) the 5-element digest family + the witness layer (ROOT[5]‖NF[5]‖CTX[4]); (3) THE M1 AIR at
 width 25 (76 constraints/row) — proven at every level (selftest 0 violations; the exhaustive
@@ -120,11 +120,16 @@ digest codec size-dispatched (32 B = the t-8 byte form, byte-identical, the stor
 re-verify; 40 B = the `[u64;5]` lane form, `decode(encode(p))` == Plonky3's own serde tree),
 and the `pair` command proving the same statement under ds=0/ds=1 in one run: both round-trips
 ACCEPT, the proofs byte-DISTINCT (86,096/85,616 B ≈ 171.7 KB the pair), each REJECTS under the
-other's challenger, tamper sweeps 48+48 with 0 accepts, `check` re-verifies 104/0 — with the
-full t-8 regression battery green throughout. **Next: step 6** (the vector regeneration + the
-`params8.py --asbuilt` re-measure gate that publishes the computed Q100 figure), then the engine,
-the covenant carriers, the gates, and the chipnet re-rehearsal — **mainnet only on the Q100 build,
-on the owner's GO.**
+other's challenger, tamper sweeps 48+48 with 0 accepts, `check` re-verifies 104/0); (6) THE
+VECTORS + THE λ RE-MEASURE GATE — the official pair triple regenerated at leaves {0,1,16}
+(wseed 0, seed 900, the t-9 precedent; `check` re-verifies all five Q100 vectors: 119 cases,
+0 unexpected) and `params8.py --asbuilt` re-run over them (8/8 byte-model == exported-shape):
+**measured λ_IOP 128.06, binding fold1, m=5 — IDENTICAL to the deployed set; no PoW bump
+needed; the per-proof λ rises 128 → 128.06** (the h=40 digest term 160 no longer caps);
+combined classical 2 × 128.06 = 256.12; halved quantum fold1 64.03 → combined 128.06; BHT
+106.67 binds → **λ^Q ≈ 106.7 ≥ 100 — the Q100 claim is now measurement-backed** (record:
+`q100-asbuilt8-output.txt`). **Next: step 7** (the engine), then the covenant carriers, the gates, and the chipnet
+re-rehearsal — **mainnet only on the Q100 build, on the owner's GO.**
 
 ## Files
 

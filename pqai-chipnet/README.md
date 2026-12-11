@@ -105,7 +105,7 @@ quantum model — was computed by the write-up and lands under 100; route 2 — 
 parallel repetition + every binding digest widened to h=40 — is CONFIRMED and building; the naive
 re-parameterization route was closed by the tranche-1 sweep measurement — the deployed Z128 geometry
 is near-optimal).** The build of record is **`PQAI-Q100-BUILD-SPEC.md`** (the 10-step code-touch
-list); **steps 1–6 are DONE and gated** (see `q100-prover/README.md`): (1) the width-12
+list); **steps 1–6 are DONE and gated, and step 7's MODEL LAYER is DONE with all gates green** (see `q100-prover/README.md` + `q100-engine/README.md`): (1) the width-12
 Poseidon2-Goldilocks permutation, crate-pinned by a 10,002/10,002 differential selftest;
 (2) the 5-element digest family + the witness layer (ROOT[5]‖NF[5]‖CTX[4]); (3) THE M1 AIR at
 width 25 (76 constraints/row) — proven at every level (selftest 0 violations; the exhaustive
@@ -128,8 +128,18 @@ VECTORS + THE λ RE-MEASURE GATE — the official pair triple regenerated at lea
 needed; the per-proof λ rises 128 → 128.06** (the h=40 digest term 160 no longer caps);
 combined classical 2 × 128.06 = 256.12; halved quantum fold1 64.03 → combined 128.06; BHT
 106.67 binds → **λ^Q ≈ 106.7 ≥ 100 — the Q100 claim is now measurement-backed** (record:
-`q100-asbuilt8-output.txt`). **Next: step 7** (the engine), then the covenant carriers, the gates, and the chipnet
-re-rehearsal — **mainnet only on the Q100 build, on the owner's GO.**
+`q100-asbuilt8-output.txt`). **Step 7 (the engine) — the MODEL LAYER is DONE, all gates green** (`q100-engine/README.md`):
+the digest-width-parameterized model layer (h40.mjs + modeln100/modela100) with the t-8 path
+kept byte-identical — GATE 1 (the digest-32 regression) GREEN; GATE 2 (the Q100 acceptance)
+GREEN: A(ds=0) ACCEPT, B(ds=1) ACCEPT, both cross-DS runs REJECTED (PoW); the wire sizes
+measured (PT 8,968 B / FIN 6,144 · L/query 1,008 · PTH/query 3,080 · TBL 312 · ACC 24 ·
+G 40); the Rust `dag-ood` at-OOD oracle MATCHes both generations. The step-7 blocker (an
+AIR-at-OOD divergence with every upstream input tap-verified) was ROOT-CAUSED to a one-line
+Pop width default (32 at digest 40 → the zeta popped one window late; a transcript-hash
+oracle pins the digest chain, NEVER the sample position — the new STAP sample tap closes that
+class). Next: the engine GENERATORS (genn100/gena100 + the per-input op/budget table), then
+the covenant carriers, the gates, and the chipnet re-rehearsal — **mainnet only on the Q100
+build, on the owner's GO.**
 
 ## Files
 

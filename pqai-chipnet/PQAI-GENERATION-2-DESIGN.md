@@ -12,7 +12,7 @@ abstracted in the wallet UI (the owner's call).
 
 Everything below is the contract the next tranches execute. Sources: `DESIGN-T9.md`, the Track 8
 
-> **EXECUTION STATE (updated 2026-12-11, after build-spec steps 1–6):** the contract below is
+> **EXECUTION STATE (updated after build-spec steps 1–6 + step 7's model layer):** the contract below is
 > executing exactly as written. The soundness/extractability write-up
 > (`PQAI-SOUNDNESS-AND-EXTRACTABILITY.md`) DELIVERED the §1.2 adjudication: the deployed set's
 > honest quantum level is **~64-bit** (Grover-halved fold1 64.03; the ~85-bit figure was the BHT
@@ -27,8 +27,12 @@ Everything below is the contract the next tranches execute. Sources: `DESIGN-T9.
 > 128 → 128.06; combined classical 256.12; halved quantum 128.06; BHT 106.67 binds →
 > **λ^Q ≈ 106.7 ≥ 100, measurement-backed** — every oracle green, the t-8 regression intact:
 > the pair proofs byte-distinct, each rejecting under the other's challenger, tamper sweeps
-> 48+48 clean, `check` 119/0 over all five vectors). Next: step 7 (the engine), then the
-> covenant/gates/re-rehearsal steps. **~64-bit describes the
+> 48+48 clean, `check` 119/0 over all five vectors). **Step 7 (the engine) — its MODEL LAYER
+> is DONE, all gates green** (`q100-engine/README.md`: the digest-32 regression byte-identical;
+> the Q100 pair acceptance A(ds=0)/B(ds=1) under their own DS seeds with both cross-DS runs
+> rejected; the wire sizes measured — PT 8,968 · L/query 1,008 · PTH/query 3,080 · TBL 312 ·
+> ACC 24 · G 40; the Rust at-OOD oracle matching both generations). Next: step 7's engine
+> GENERATORS + the per-input op/budget table, then the covenant/gates/re-rehearsal steps. **~64-bit describes the
 > zero-value testnet rehearsal pool ONLY — the owner has confirmed it is NOT the product; mainnet
 > ships on the Q100 build, on the owner's GO.**
 report + `design-t8/params8.py` (the soundness calculator, read this session), `design-t8/

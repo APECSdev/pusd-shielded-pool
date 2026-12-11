@@ -5,7 +5,7 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
 `0d803737`). The blueprint is `../PQAI-Q100-BUILD-SPEC.md`; the verdict motivating it is
 `../PQAI-SOUNDNESS-AND-EXTRACTABILITY.md` §4.3.
 
-## State at this commit (build-spec steps 1–6 DONE: the permutation, the hash family, THE M1 AIR, the Q128 configuration, THE ×2 EMISSION + THE LANE-DIGESTED WIRE, and THE VECTORS + THE λ RE-MEASURE GATE; step 7 = the engine IN PROGRESS — see ../q100-engine/README.md)
+## State at this commit (build-spec steps 1–6 DONE: the permutation, the hash family, THE M1 AIR, the Q128 configuration, THE ×2 EMISSION + THE LANE-DIGESTED WIRE, and THE VECTORS + THE λ RE-MEASURE GATE; step 7: the engine — its MODEL LAYER DONE, ALL GATES GREEN, see ../q100-engine/README.md; the generators next)
 
 - **`stmt.rs`**: the width-12 machinery is IN and PINNED —
   `perm12` (RC_12 + the M4 three-block M_E + diag12+J M_I, hand-lifted from
@@ -42,7 +42,11 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
   -> H40 -> lanes; `NodeH40` = the 80-B left‖right -> H40 -> lanes; the salt stays 2 field
   elements per leaf, exactly the t-8 semantics). `Challenger40` = TapH40 with the **DS field**
   seeding the HashChallenger's initial buffer (8-byte LE, observed before the shape bindings,
-  the commitments, and the 14 public values). The `Q128` set (the Z128 geometry, digest 40,
+  the commitments, and the 14 public values). Step 7 added **`TapHashChallenger40`** — a
+  sample-logging inner challenger (`Challenger40` now runs through it; inert unless the
+  `STAP` sample tap is armed): it records every byte the REAL challenger pops during a real
+  `verify_batch` run, in pop order — the instrument that exposed the Pop-width-default root
+  cause (a transcript-hash oracle pins the digest chain, never the SAMPLE POSITION). The `Q128` set (the Z128 geometry, digest 40,
   `ds` overridable: `Q128+ds=1`) + `make_cfg40`/`make_hcfg40` + the `with_cfg!` digest
   dispatch — the type system is itself an oracle: a Q128 proof cannot even be type-checked
   against a Z128 verifier. **`s2 qcfg` — THE STEP-4 GATE — ALL AS EXPECTED**: control ds=0
@@ -114,4 +118,7 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
    session; the witness-vs-trace oracle is the same `native`-equality + `full_check`
    pattern the t-8 selftest uses).
 4. cfg.rs: the Q100 set + the H40 composites + TapH40 + the DS field.
-7–10. The engine, the covenant lanes, the gates, the rehearsal (next: 7, the engine).
+7–10. The engine — its MODEL LAYER is DONE, all gates green (`../q100-engine/README.md`;
+   next: the GENERATORS genn100/gena100 — the 5-lane pushes, the H40 node-hash sequences,
+   the ×2 kind↔run plan, the QRY re-split — plus the per-input op/budget table), then the
+   covenant lanes, the gates, the rehearsal.

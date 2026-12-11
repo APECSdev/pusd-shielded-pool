@@ -91,11 +91,20 @@ function flushBranch(CAT01, D, FEE) {
 }
 
 // params: {HR (32 B), CAT (32 B, internal order), D, nIn, wIdx, tail, FEE, flush (default true: the S4 flush branch)}
+// M1-N: the tail may carry N NF items (names /^NF/; the deployed N = 1 tail names it 'NF'). The withdraw branch
+// then runs N CHAINED SMT walks: walk i proves K_i ABSENT in the root that already carries inserts 0..i-1, so the
+// absence chain itself rejects a duplicated key on chain; the explicit pairwise NF inequality checks close even the
+// 64-bit key-collision corner. The W output-0 value drops N*D (D = the per-note denomination). N = 1 emits the
+// deployed single-walk bytes UNCHANGED.
 export function buildW({HR, CAT, D = D_DEFAULT, nIn = 2, wIdx = 1, tail = DEFAULT_TAIL, FEE = FEE_DEFAULT, flush = true}) {
   if (HR.length !== 32 || CAT.length !== 32) throw new Error('HR and CAT are 32 B');
   if (wIdx === 0) throw new Error('input 0 is HEAD');
+  const NFs = tail.filter(([nm]) => /^NF/.test(nm)).map(([nm]) => nm);
+  if (!NFs.length) throw new Error('W: the tail carries no NF item');
+  if (tail.some(([nm]) => nm === 'NF') && NFs.length > 1) throw new Error('W: multi-NF tails must name them NF0..');
+  const WN = (i) => (NFs.length === 1 ? ['S', 'B', 'L'] : ['S' + i, 'B' + i, 'L' + i]);
   const CAT01 = Uint8Array.from([...CAT, 1]);
-  const s = new Stk(['S', 'B', 'L', 'HS', 'slot']);
+  const s = new Stk([...NFs.flatMap((_, i) => WN(i)), 'HS', 'slot']);
   // 1. graph
   s.emit('TXINPUTCOUNT', nIn, 'NUMEQUALVERIFY', 'INPUTINDEX', wIdx, 'NUMEQUALVERIFY',
     0, 'UTXOBYTECODE', 'SHA256', Uint8Array.from(HR), 'EQUALVERIFY');
@@ -111,7 +120,7 @@ export function buildW({HR, CAT, D = D_DEFAULT, nIn = 2, wIdx = 1, tail = DEFAUL
     s.raw([1, 'SPLIT', 'SWAP', Uint8Array.of(len), 'EQUALVERIFY'], 1, [last ? name : 'tail']);
     if (!last) s.raw([len, 'SPLIT'], 1, [name, 'tail']);
   });
-  for (const [name] of tail) if (name !== 'ROOT' && name !== 'NF') s.drop(name);
+  for (const [name] of tail) if (name !== 'ROOT' && !/^NF/.test(name)) s.drop(name);
   // 4. ring
   s.pick('ROOT'); s.raw([[0, 40, 'NUM2BIN'], 'EQUAL', 'NOT', 'VERIFY'], 1);   // Q100: the empty value is 40 zero bytes
   s.pick('slot'); s.raw([0, 16, 'WITHIN', 'VERIFY'], 1);
@@ -126,11 +135,18 @@ export function buildW({HR, CAT, D = D_DEFAULT, nIn = 2, wIdx = 1, tail = DEFAUL
   s.drop('HS'); s.drop('slot');   // HS is empty (128 B checked), slot' = 0 (0 <= slot < 16)
   s.pick('rest'); s.raw([32, 'SPLIT', 'DROP'], 1, ['histRoot']);
   s.roll('node'); s.raw(['EQUALVERIFY'], 2);
-  // 5. SMT
-  s.roll('NF'); s.raw([Uint8Array.from(NF_TAG), 'SWAP', 'CAT', 'SHA256', 8, 'SPLIT', 'DROP'], 1, ['K8']);
-  s.roll('S'); s.roll('B'); s.roll('L'); s.roll('K8');
-  s.raw([{raw: smtCode()}], 4, ['O', 'N']);
-  s.roll('O'); s.roll('nfRoot'); s.raw(['EQUALVERIFY'], 2);
+  // 5. SMT — N chained walks (the M1-N comment at buildW's head; N = 1 = the deployed bytes)
+  for (let a = 0; a < NFs.length; a++) for (let b = a + 1; b < NFs.length; b++) {
+    s.pick(NFs[a]); s.pick(NFs[b]); s.raw(['EQUAL', 'NOT', 'VERIFY'], 2);   // pairwise NF distinctness
+  }
+  for (let i = 0; i < NFs.length; i++) {
+    s.roll(NFs[i]); s.raw([Uint8Array.from(NF_TAG), 'SWAP', 'CAT', 'SHA256', 8, 'SPLIT', 'DROP'], 1, ['K8']);
+    const [wS, wB, wL] = WN(i);
+    s.roll(wS); s.roll(wB); s.roll(wL); s.roll('K8');
+    s.raw([{raw: smtCode()}], 4, ['O', 'N']);
+    s.roll('O'); s.roll('nfRoot'); s.raw(['EQUALVERIFY'], 2);              // O_0 = the committed root; O_i = N_{i-1}
+    if (i < NFs.length - 1) s.rename('N', 'nfRoot');
+  }
   // 6. output 0
   s.emit(0, 'OUTPUTBYTECODE', 'INPUTINDEX', 'UTXOBYTECODE', 'EQUALVERIFY');
   s.emit(0, 'OUTPUTTOKENCATEGORY', CAT01, 'EQUALVERIFY');
@@ -138,7 +154,7 @@ export function buildW({HR, CAT, D = D_DEFAULT, nIn = 2, wIdx = 1, tail = DEFAUL
   if (s.st.join() !== 'rest,N') throw new Error('W: expected rest,N; got ' + s.st.join());
   s.raw([Uint8Array.of(0x57), 'SWAP', 'CAT', 'SWAP', 'CAT', 0, 'OUTPUTTOKENCOMMITMENT', 'EQUALVERIFY'], 2);
   if (s.st.length) throw new Error('W: stack not empty: ' + s.st.join(','));
-  s.emit(0, 'OUTPUTVALUE', 'INPUTINDEX', 'UTXOVALUE', BigInt(D), 'SUB', 'NUMEQUAL');
+  s.emit(0, 'OUTPUTVALUE', 'INPUTINDEX', 'UTXOVALUE', BigInt(D) * BigInt(NFs.length), 'SUB', 'NUMEQUAL');
   if (!flush) return s.bytes();
   return asm('DEPTH', 0, 'NUMEQUAL', 'IF', {raw: flushBranch(CAT01, BigInt(D), BigInt(FEE))}, 'ELSE', {raw: s.bytes()}, 'ENDIF');
 }

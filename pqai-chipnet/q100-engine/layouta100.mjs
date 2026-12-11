@@ -84,7 +84,10 @@ export function txsA(plan, pg, wit, G, outputs, {commitments, w, receipt} = {}) 
       if (final) outs = outputs;
       else if (t === 0) outs = [carrier(5_000n, baton()), carrier(5_000n, nft(threadCommit(GA, 1))), carrier(5_000n, nft(receipt)), ...Array.from({length: unl.length - 3}, () => carrier(5_000n))];
       else if (t === 1) outs = Array.from({length: unl.length}, () => carrier(5_000n));
-      else outs = [carrier(5_000n, baton()), carrier(5_000n, nft(threadCommit(GB, 3))), ...Array.from({length: Math.max(0, unl.length + (plan.w ? 1 : 0) - 2)}, () => carrier(5_000n))];
+      // the W rides tx3, not tx2 - the +plan.w phantom slot here emitted one 5,000-sat carrier MORE than tx2's
+      // inputs summed, so the whole-tx verify failed the value-sum check on tx2 since row 8 (the per-input gate
+      // never saw it: R carries no value checks). Fixed: exactly unl.length outputs.
+      else outs = [carrier(5_000n, baton()), carrier(5_000n, nft(threadCommit(GB, 3))), ...Array.from({length: Math.max(0, unl.length - 2)}, () => carrier(5_000n))];
       const txIns = unl.map((u, i) => ({outpointTransactionHash: new Uint8Array(32).fill(0x70 + t), outpointIndex: i, sequenceNumber: 0, unlockingBytecode: u}));
       if (final && plan.w && w) {
         const u = pushes(w.items); unl.push(u);

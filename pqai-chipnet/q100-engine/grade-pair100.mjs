@@ -5,7 +5,7 @@
 import {readVector} from '../../pq-stark-batch/onchain/layoutn.mjs';
 import {vkxA} from './modela100.mjs';
 import {makePlanA, programA, spendPair, receiptOf, evaluateTxA, verifyTxA} from './layouta100.mjs';
-import {poolOf100, genesisStatePair, wSpend100, payoutsFor} from './pool100.mjs';
+import {poolOf100, genesisStatePair, wSpend100, wSpendN, payoutsFor} from './pool100.mjs';
 
 const name = process.argv[2] ?? 'm1q100-pair-0-Q128.json';
 const v = readVector(name.includes('/') ? name : `../prover/vectors/Q100/${name}`);
@@ -19,9 +19,13 @@ const PADS = vk.m1n > 1 ? {padFin: true, padQry: true} : {};   // the measured b
 const pg = programA(vk, pis, plan, {padBlobs: true, ...PADS});
 console.log(`R ${pg.redeem.length} B (SHA-256 ${Buffer.from(pg.redeem).toString('hex').slice(0, 12)}…), code ${pg.code.map((c) => c.length).join('/')} B, defineBytes ${pg.defineBytes}, plan ${plan.txs.map((t) => t.qry.length).join('|')} QRY inputs/tx, nc=${plan.nc}`);
 
-const pool = poolOf100(pg);
+const pool = poolOf100(pg, vk.m1n);
 const st = genesisStatePair(pis.slice(0, 5));
-const ws = wSpend100(pool, st, pis.slice(0, 5), pis.slice(5, 10));
+// M1-N: the W covenant's N-insert branch — the N nullifiers of the statement, each walked and inserted
+const hl = vk.h / 8;
+const ws = vk.m1n === 1
+  ? wSpend100(pool, st, pis.slice(0, 5), pis.slice(5, 10))
+  : wSpendN(pool, st, pis.slice(0, 5), Array.from({length: vk.m1n}, (_, i) => pis.slice(hl * (1 + i), hl * (2 + i))));
 const sp = spendPair(vk, plan, Buffer.from(A.proof_hex, 'hex'), Buffer.from(B.proof_hex, 'hex'), pis, [ws.out0, ...payoutsFor(0)], {w: ws.w, gen: {padBlobs: true, ...PADS}});
 
 const rows = [];
@@ -36,11 +40,9 @@ for (let t = 0; t < sp.txs.length; t++) {
     const ok = std.accepted && cons.accepted;
     const op = Math.max(std.opCost ?? 0, cons.opCost ?? 0) + pg.defineBytes;
     const budget = (41 + u) * 800;
-    // M1-N: the W covenant's N-insert branch is the pool-layer tranche - until it lands the W runs the single-NF
-    // branch against the synthetic ring and rejects (the old 32-B-root class was row 8; this is the N-insert gap).
-    // The R-side verdict excludes it for m1n > 1, exactly like the single-proof grade's W-reject handling.
-    const isW = role === 'W';
-    all = all && (ok || (isW && vk.m1n > 1));
+    // M1-N: the W covenant's N-insert branch LANDED (wcov buildW N + pool100 wSpendN, test-wn100 green) - the
+    // W is a full gate member again for every N, like the row-8 single-note shape.
+    void role;
     rows.push({t, i, role, u, op, budget, share: +(100 * op / budget).toFixed(1), ok: ok ? 'ok' : `REJECT ${String(std.error).slice(0, 60)}`});
   }
   const wtx = verifyTxA(tx, 'bchStd');

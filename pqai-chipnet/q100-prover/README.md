@@ -5,7 +5,7 @@ The mirrored source of the PQAI Q100 build as it stands in the bench tree
 `0d803737`). The blueprint is `../PQAI-Q100-BUILD-SPEC.md`; the verdict motivating it is
 `../PQAI-SOUNDNESS-AND-EXTRACTABILITY.md` §4.3.
 
-## State at this commit (build-spec steps 1–6 DONE: the permutation, the hash family, THE M1 AIR, the Q128 configuration, THE ×2 EMISSION + THE LANE-DIGESTED WIRE, and THE VECTORS + THE λ RE-MEASURE GATE)
+## State at this commit (build-spec steps 1–6 DONE: the permutation, the hash family, THE M1 AIR, the Q128 configuration, THE ×2 EMISSION + THE LANE-DIGESTED WIRE, and THE VECTORS + THE λ RE-MEASURE GATE; step 7 = the engine IN PROGRESS — see ../q100-engine/README.md)
 
 - **`stmt.rs`**: the width-12 machinery is IN and PINNED —
   `perm12` (RC_12 + the M4 three-block M_E + diag12+J M_I, hand-lifted from

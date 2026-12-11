@@ -84,21 +84,42 @@ state before broadcast.
 ## Standing honest record (updated 2026-12-10, the generation-2 directives)
 
 NOT built (unchanged facts): simulation extractability is assumed, not proved; BATCHING-PROOF.md is
-internally reviewed only; denominations are FIXED; the anonymity set grows in flush-sized chunks; the
-honest quantum level as PUBLISHED is the ~85-bit BHT collision ceiling (128-bit classical) — with the
-SPEC §4.5 indicative IOP-halving suggesting the working quantum level may be nearer ~64, which the
-generation-2 write-up will compute exactly. Both reports self-label "research, not a leaderboard
-entry" — the rehearsal changes their deployment status, not their review status. **No trusted setup
-exists or is needed anywhere in this pool.**
+internally reviewed only; denominations are FIXED; the anonymity set grows in flush-sized chunks. Both
+reports self-label "research, not a leaderboard entry" — the rehearsal changes their deployment
+status, not their review status. **No trusted setup exists or is needed anywhere in this pool.**
+
+**The honest quantum level — ADJUDICATED (see `PQAI-SOUNDNESS-AND-EXTRACTABILITY.md`, delivered
+2026-12-10): the deployed rehearsal pool's level is ~64-bit against a quantum adversary (128-bit
+classical)** — the Grover-halved binding round binds at 64.03; the circulating ~85-bit figure was the
+BHT collision CEILING on the 256-bit digests (an upper bound), never the level; the two must not be
+conflated. The site's honest record carries the same adjudication.
 
 THE GENERATION-2 PROGRAM (the owner's GOs, 2026-12-10 — see `PQAI-GENERATION-2-DESIGN.md`, the design
 contract, and the Q100 sweep committed with it): the S5 relayer is **CUT** (a wallet integration is
 the eventual path — not owed); **S6 M1-N multi-note withdrawals: GO**; the extractability/soundness
 write-up (carrying the exact quantum computation): **GO**; the deployment target is **5 denomination
-pools × k=2 (4-deposit flush chunks)** — the FINAL tier ladder (SHAPE B, the owner's GO — the TC anatomy: four pure-10x decades 0.1/1/10/100 BCH PLUS the owner's dollar-space mids 0.5/5/50 BCH for the wallet-transfer use case; floor = the TC floor 0.1 BCH where the fixed ~$0.33 withdrawal is 1.3%; top = 100 BCH ≈ $25,000, larger values in multiple txs; the sub-10M rungs cut — 14.5%/4.9% round trips were payments-tier economics): **10M · 50M · 100M · 500M · 1B · 5B · 10B sats** (0.1–100 BCH ≈ $25–$25,000, steps x5/x2, SEVEN tiers); the quantum goal is an honest **computed ≥ 100-bit** (the naive
-re-parameterization route is CLOSED by the tranche-1 sweep measurement — the deployed Z128 set is
-near-optimal for this protocol shape; the routes are the exact quantum computation first, then
-parallel repetition as the guaranteed fallback, with the 5-element digest either way).
+pools × k=2 (4-deposit flush chunks)** — the FINAL tier ladder (SHAPE B, the owner's GO — the TC anatomy: four pure-10x decades 0.1/1/10/100 BCH PLUS the owner's dollar-space mids 0.5/5/50 BCH for the wallet-transfer use case; floor = the TC floor 0.1 BCH where the fixed ~$0.33 withdrawal is 1.3%; top = 100 BCH ≈ $25,000, larger values in multiple txs; the sub-10M rungs cut — 14.5%/4.9% round trips were payments-tier economics): **10M · 50M · 100M · 500M · 1B · 5B · 10B sats** (0.1–100 BCH ≈ $25–$25,000, steps x5/x2, SEVEN tiers); the quantum goal is an honest **computed ≥ 100-bit**.
+
+**THE Q100 BUILD — IN FLIGHT (the adjudication closed the decision tree: route 1 — the exact
+quantum model — was computed by the write-up and lands under 100; route 2 — ×2 domain-separated
+parallel repetition + every binding digest widened to h=40 — is CONFIRMED and building; the naive
+re-parameterization route was closed by the tranche-1 sweep measurement — the deployed Z128 geometry
+is near-optimal).** The build of record is **`PQAI-Q100-BUILD-SPEC.md`** (the 10-step code-touch
+list); **steps 1–4 are DONE and gated** (see `q100-prover/README.md`): (1) the width-12
+Poseidon2-Goldilocks permutation, crate-pinned by a 10,002/10,002 differential selftest;
+(2) the 5-element digest family + the witness layer (ROOT[5]‖NF[5]‖CTX[4]); (3) THE M1 AIR at
+width 25 (76 constraints/row) — proven at every level (selftest 0 violations; the exhaustive
+single-cell mutation scan 25,600/25,600; the honest statement accepted end-to-end through the real
+Plonky3 pipeline with 9/9 targeted mutations rejected; 19/19 wrong-public-value cases rejected);
+(4) the Q128 configuration — the 320-bit SHA-256 composite (H40) for the Merkle nodes and the
+transcript, the domain-separated challenger (the DS field absorbed before everything else), the
+`[u64;5]` lane digest representation (serde's 32-array limit forced it; hashing byte-identical),
+and the `s2 qcfg` gate ALL AS EXPECTED (both DS controls prove+verify; the DS cross-checks reject
+in both directions; 4 mutations rejected) — with the full t-8 regression battery green throughout.
+**Next: step 5** (the ×2 emission + the widened wire), **step 6** (the vector regeneration + the
+`params8.py --asbuilt` re-measure gate that publishes the computed Q100 figure), then the engine,
+the covenant carriers, the gates, and the chipnet re-rehearsal — **mainnet only on the Q100 build,
+on the owner's GO.**
 
 ## Files
 

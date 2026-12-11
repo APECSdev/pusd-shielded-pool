@@ -240,9 +240,11 @@ already in the M1-N specification.
   every binding digest surface to h = 40** — AIR lanes, wire digests, FRI commitments, and
   the FS transcript digest alike — and re-run `params8.py --asbuilt` on the rebuilt
   vectors before publishing any level.
-- The site's honest-gaps line is corrected at the next content release: the deployed
-  pool's quantum figure is **~64-bit (indicative)**, with 85.33 the BHT ceiling on its
-  256-bit digests — the level and the ceiling must not be conflated again.
+- The site's honest-gaps line: **DONE in source** (commit `ee9b4c3`, 2026-12-10 — the ~64-bit
+  adjudication + the gen-2 answer are on `/research/pqai`; the TC-lessons section shipped in the
+  same content cycle, commit `55294db`). The deployed pool's quantum figure is **~64-bit
+  (indicative)**, with 85.33 the BHT ceiling on its 256-bit digests — the level and the ceiling
+  must not be conflated again.
 - External review priorities, in order: (1) simulation extractability (§3.3); (2) the
   parallel-repetition condition (§4.3); (3) BATCHING-PROOF.md and the [ADK]/[Sta21]
   front-end interface (§2); (4) the re-measured Q100 ledger once built (§4.3 gate).

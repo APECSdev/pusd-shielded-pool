@@ -130,8 +130,8 @@ H40(x) = SHA256(0x00 ‖ x)[0..20] ‖ SHA256(0x01 ‖ x)[0..20]     // 40-B dig
 
 | # | file(s) | change | oracle |
 |---|---|---|---|
-| 1 | `prover/src/stmt.rs` | `perm12` + RC_12 + MDS-12 + `trunc5`/`cat12`/`pad*` + the new selftest | crate `Poseidon2Goldilocks<12>` |
-| 2 | `prover/src/stmt.rs` | `native`/`witness`/`public_values` on the 5-element hash (ROOT[5]‖NF[5]‖CTX[4]) | `native` round-trip vs the trace |
+| 1 | `prover/src/stmt.rs` | `perm12` + RC_12 + MDS-12 + `trunc5`/`cat12`/`pad*` + the new selftest | **DONE (see q100-prover/README)**: 10,002/10,002 differential vs `default_goldilocks_poseidon2_12()` (all-zero, all-(p−1), 10k seeded randoms) |
+| 2 | `prover/src/stmt.rs` | `native`/`witness`/`public_values` on the 5-element hash (ROOT[5]‖NF[5]‖CTX[4]) | **DONE (see q100-prover/README)**: the witness/native/public-values layer in the selftest, trace NF/ROOT == native on all leaves |
 | 3 | `prover/src/stmt.rs` + `airs.rs` | the M1 trace + AIR at width 25 / periodic 15 / 14 public values | **DONE (see q100-prover/README)**: trace==native + 0 violations at 76 constraints/row; mutate 25,600/25,600; forced: honest ACCEPTED end-to-end + 9/9 rejected; pvs 19/19 rejected |
 | 4 | `prover/src/cfg.rs` | the Q100 set (same FRI geometry, digest 40, the H40 hashers, TapH40, the DS challenger field) | **DONE (see q100-prover/README)**: `s2 qcfg` ALL AS EXPECTED (controls both ds, DS cross-checks both directions, tap DS-prefix, 4 mutations rejected); digest carried as `[u64;5]` LANES (serde's array limit — measured — forced the representation; hashing byte-identical); t-8 regression fully green |
 | 5 | `prover/src/main.rs` + `wire.rs` | the ×2 emission (ds 0/1) + the widened wire format | round-trip decode |

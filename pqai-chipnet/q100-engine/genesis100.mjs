@@ -9,7 +9,7 @@
 import {readFileSync} from 'node:fs';
 import {sha256, nf_of, leaf_of, compress5, lanes5} from './p12gl.mjs';
 void readFileSync;
-import {Z, ringRoot, ringPath, encodeW, keyOf} from '../w/smt.mjs';
+import {Z, Z40, ringRoot, ringPath, encodeW, keyOf} from '../w/smt.mjs';
 
 export const TREE_DEPTH = 30, EPOCH_LEAVES = 16, GENESIS_EPOCHS = 2;
 const P = (1n << 64n) - (1n << 32n) + 1n;   // Goldilocks
@@ -47,7 +47,7 @@ export function genesis() {
     const levels = tree(notes.slice(0, EPOCH_LEAVES * (e + 1)).map((x) => x.leaf));
     return {epoch: e, slot: e % 16, leaves: EPOCH_LEAVES * (e + 1), levels, root: treeRoot(levels)};
   });
-  const slots = Array.from({length: 16}, (_, i) => (i < GENESIS_EPOCHS ? lanes5(epochs[i].root) : Z));
+  const slots = Array.from({length: 16}, (_, i) => (i < GENESIS_EPOCHS ? lanes5(epochs[i].root) : Z40));   // uniform 40-B ring leaves
   const histRoot = ringRoot(slots);
   const state = {nfRoot: Z, histRoot, epoch: GENESIS_EPOCHS};
   for (const note of notes) {

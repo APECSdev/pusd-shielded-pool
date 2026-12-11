@@ -8,7 +8,7 @@
 import {encodeTransaction, hash256} from '@bitauth/libauth';
 import {buildW, D_DEFAULT} from '../w/wcov.mjs';
 import {tokenOf, CATEGORY} from '../w/wtx.mjs';
-import {SMT, encodeW, keyOf, ringPath, ringRoot, walk, sha256} from '../w/smt.mjs';
+import {SMT, Z40, encodeW, keyOf, ringPath, ringRoot, walk, sha256} from '../w/smt.mjs';
 import {p2sh32} from '../p2/vm.mjs';
 import {numBytes} from '../p2/lib/asm.mjs';
 import {lanes5} from './p12gl.mjs';
@@ -30,7 +30,7 @@ export function poolOf100(pg) {
 }
 // the bench-vector genesis state: the vector's ROOT at ring slot 0 (the rehearsal carries the real genesis)
 export function genesisStatePair(rootLanes, value = 100n * D) {
-  const slots = Array.from({length: 16}, (_, i) => (i === 0 ? lanes5(rootLanes) : Buffer.alloc(32)));
+  const slots = Array.from({length: 16}, (_, i) => (i === 0 ? lanes5(rootLanes) : Z40));   // uniform 40-B ring leaves
   return {keys: [], slots, histRoot: ringRoot(slots), epoch: 2, value, outpoint: Buffer.alloc(32, 0x57), index: 0};
 }
 export const smtOf = (keys) => { const t = new SMT(); for (const k of keys) t.insert(k); return t; };

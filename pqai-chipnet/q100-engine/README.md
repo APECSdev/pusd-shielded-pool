@@ -356,7 +356,77 @@ block; the looped partials; the finals with the <p> MOD + p + rc entry cleanup) 
 / `flush-fit12.mjs` (the measurement) / `dbg-me12.mjs` + `dbg-stages.mjs` (the stage bisects — kept for the
 next digest change) / `results/q100-{p2,flush-fit}.json`.
 
-## The next tranche (row 8 part 3): dpool100 — the D covenant at 40 B, the 6-worker flush, W's flush branch + the d-lane
+## ROW 8 PART 3 — THE D-LANE COMPLETE: THE 73-CASE BATTERY GREEN (the deposit covenant + the flush at digest 40)
+
+The t-9 S4 port (d/dcov.mjs + d/dpool.mjs + d/test-d.mjs) to the Q100 hash family, in `d100/`:
+
+**THE D COVENANT** (`dcov100.mjs`): the commitment stays **65 B** — `0x44 ‖ queue(32) ‖ depHash(32)` — because
+the queue and depHash are SHA-256 DIGESTS (the chain rolls as `SHA-256(chain32 ‖ C40)`, the frontier hash is
+`SHA-256(count ‖ FR)`); only the INPUTS widened: the leaf C = 40 B / 5 lanes < p, the frontier FR = 26 × 40 B,
+the queue fold consumes 40-B leaves. THE LANDMINE THAT COST THE FIRST DEBUG PASS: assuming "digest 40 ⇒ every
+D-side value 40 B" — the prologue's SIZE-73 check failed on the real 65-B commitment (the trace showed the
+unsplit 65-B item); the queue chain's zero is Z32, the frontier's empty is Z40 (TWO different zero constants in
+one covenant). Deposit branch: SHA-256(len ‖ chain) = queue, 0 ≤ len < 16, C 40 B with every lane < p, output
+0 = `0x44 ‖ SHA-256(len+1 ‖ chain') ‖ depHash`, value = in + D + f. Flush branch: the blob checked against
+HASH256, run as function 2 over [LV, FR, count, MID, RING, queue, dep] (DEPTH 7).
+
+**THE FLUSH BLOB (2,560 B)**: the queue fold (16 × 40-B leaves from chain = Z32), the frontier check
+(SHA-256(count ‖ FR) = depHash, count % 16 = 0, count ≤ 2^30−16), the MID split (7 × 40 = 280 B:
+A8 ‖ B8 ‖ H10 ‖ H17 ‖ H24 ‖ ROOT ‖ X), the W check at input 1, **the ring check at the Q100 sizes**
+(RING = 176 B: the old slot 40 B ‖ sib0 40 B ‖ sib1..3 3 × 32 B — the leaf sibling is a 40-B slot value, the
+hash siblings are 32-B), the IO builder over the 6 workers, and the D'/W' outputs. THE PEND HAZARD (found the
+hard way): the worker-3 template ends in a constant op — an unflushed `pend` floats PAST the level-emissions
+(the levels emit no items) and the built IO disagrees with the honest IO's op order; the template call must be
+followed by an explicit `flushPend()`.
+
+**THE 6-WORKER SPLIT — REBALANCED AT 7, NOT 8**: the S0-shape measurement said nMax = 8 (98.49%), but the
+t-9 byte-program interpreter costs ~16K op/compression MORE than the S0 loop — the live 8-compression worker
+measured **8.05M = 100.18% — OVER the 8.03M budget**. The split is balanced at 7:
+w1 = A8 (7) · w2 = B4+C4→B8 (7) · w3 = X16 + levels 4-9 (7) · w4 = levels 10-16 (7) · w5 = levels 17-23 (7) ·
+w6 = levels 24-29 + ROOT (6) — 41 compressions, every worker ≤ 90%.
+
+**THE RING-WALK FIX (the latent liveness bug, fixed + regression-proven)**: the t-8's W/D ring walks split all
+four siblings at 32 B, but the Q100 ring slots hold 40-B roots — any withdrawal whose leaf-level path sibling
+is a real root (an odd-slot root, or any slot after 16 flushes) would fail-closed on the 128-B HS check. The
+fix (in `w/wcov.mjs` + the D blob's ring check): uniform 40-B ring leaves (**Z40 empty slots** — `Z40` now
+exported from `w/smt.mjs`; genesis100/pool100's slots updated), the walk splits sib0 at 40 and sib1..3 at 32,
+and the ROOT≠empty check compares 40 zero bytes. **REGRESSION: all four official pair vectors re-graded GREEN
+post-fix** (the pair 273,344 B, the W unlocking 825 B; pair-1's statement-mix control still the recorded
+vacuous-by-design case). The battery then proves the fix LIVE at the wraparound: the epoch-16/17 cases (the
+stale root 0 rejected, the newest root accepted, root 1 accepted, slot 0 = root 16) — withdrawals whose ring
+paths hold real 40-B roots.
+
+**THE BATTERY (`test-d100.mjs` → `d100/results/q100-d.json`): 73 cases, 0 unexpected — PASS** (the t-8's
+72-case bar + one more lane case): seq 8/8 (4 flushes, every root = the OFFLINE tree, histRoot = the ring, a
+withdrawal per flush) · deposit 16/16 · lane 4/4 · flush 1/1 · frontier 7/7 · ring 4/4 · mid 8/8 (the
+consistent-wrong-claim cases re-indexed to the 6-worker boundaries: the wrong ROOT → w6, H10 → w3, A8 → w1,
+B8 → w2, X → w3 at l0=4) · io 6/6 · wout 5/5 · dout 3/3 · wbranch 3/3 (the fake D / fake W) · premature 2/2
+· wrap 5/5 (17 flushes, 272 deposits, the epoch-16 expiry) · edge 5/5 (l0 = 29, the full tree at 2^30−16,
+count 2^30 rejected, count 0, the synthetic lane=p queue → worker 1 rejects).
+
+**MEASURED (the honest Q100 cost table)**:
+| item | bytes | op | share |
+|---|--:|--:|--:|
+| D redeem / W redeem (P2SH32) | 313 / 671 | – | – |
+| flush blob (+ the 112-B level function) / worker blob (+ interpreter) | 2,560 / 7,218 | – | – |
+| **deposit tx** (2 in / 2 out) | **675** | D 20.1K | 5.8% |
+| **flush tx** (8 in / 3 out) | **66,391–66,393** | 53.1M in all | max 90.0% |
+| – D (unlocking 5,027 B) | | 786K | 19.4% |
+| – W (674 B) | | 47.6K | 8.3% |
+| – workers 1-5 (10,000 B each, 7 compressions) | | 7.14–7.23M | 89.0–90.0% |
+| – worker 6 (10,000 B, 6 compressions + ROOT) | | 6.14M | 76.4% |
+
+vs the t-8 (645 B deposit / 42.1 KB flush / 4 workers): the Q100 flush costs ~66 KB ≈ 1.58× — the width-12
+compression (1.71×) plus two more worker inputs. The worker UTXOs stay anyone-can-spend-into-the-flush
+(the t-8's analysis carries: fund at dust, broadcast the setup with the flush).
+
+**Files (mirrored at `q100-engine/d100/` + the fixed `q100-engine/w/`)**: `dcov100.mjs` (the scripts) /
+`dpool100.mjs` (the JS reference, the tx builders, the stand-in R100 + the Q100-tail withdrawal builder) /
+`test-d100.mjs` (the battery) / `smoke-d100.mjs` (the quick end-to-end: 16 deposits → flush → withdrawal) /
+`results/q100-d.json` / the ring-fix deltas in `w/smt.mjs` (Z40), `w/wcov.mjs` (the walk), `genesis100.mjs` +
+`pool100.mjs` (Z40 slots).
+
+## The next tranche (row 9): the gates + the chipnet re-rehearsal + the d-lane
 (one thread vs two, the kind-derived DS vs the per-program constant, the G-binding across the A/B
 boundary), the Q100 W/genesis ring (40-B roots), the d/w carrier lanes — then the gates (9) and the
 chipnet re-rehearsal.

@@ -50,17 +50,35 @@ import { lanes5 } from '../r100/p12gl.mjs';
 // (the measured grades: the N=1 chain ≈ 203k sats all-in, the m1n2 chain ≈ 400k = 200k/note) ⇒ 210k/note
 // covers every shape with margin. f stays 10k: at k=3 each flush releases 8f = 80k > KEEPER_FEE 70k — the
 // flush self-funds and the keeper surplus is 10k (the permissionless bounty for whoever runs the flush).
-const D_SATS = 1_000_000n;       // the pool denomination (the covenant default; PHI must fit beneath it)
+// TIER-FLEET PARAMETERIZATION (the owner's GO 2026-12-12): every pool bakes its own D/f at build
+// (makePoolD/buildW take them as parameters) — the driver reads the tier's denomination from
+// PQAI_D so one driver serves the whole fleet; the runtime is state-driven (poolOf). The other
+// fees are DENOMINATION-INDEPENDENT (the proof/flush bytes do not care about the amount):
+// f = 10k flat (8f = 80k > the ~73k flush fee + the keeper surplus at k=3), PHI = 210k flat
+// (~2.1% of mainnet's smallest tier 10M, vanishing above; the withdrawal must refuse D ≤ PHI —
+// the payout would be negative). Per-pool NOTE tags: the same tag across pools = IDENTICAL note
+// secrets (cross-pool linkability) — every fleet pool runs its own tag.
+const D_SATS = BigInt(process.env.PQAI_D ?? 1_000_000);   // the tier denomination (PHI must fit beneath it)
 const FEE_DEP = 10_000n;         // per-deposit flush fee f (BATCH·f released at each flush: KEEPER_FEE + the keeper surplus)
-const PHI = 210_000n;            // the SELF-FUNDING withdrawal fee ⇒ payout = D − PHI = 790,000 sats
+const PHI = BigInt(process.env.PQAI_PHI ?? 210_000);  // the SELF-FUNDING withdrawal fee ⇒ payout = D − PHI
 const PAYOUT_SATS = D_SATS - PHI;
 const KEEPER_FEE = 70_000n;      // doubles as the flush's miner fee (66.4 KB ⇒ 1.05 sat/B)
-const DEPOSIT_FUND = 1_013_500n; // D + FEE + 2,000 deposit fee + 1,500 change
-const POOL_ANCHOR = 2_150_000n;  // genesis floats (D float 100k + the W born at N×D = 2M); change returns to the wallet
+const DEPOSIT_FUND = D_SATS + FEE_DEP + 3_500n; // D + FEE + 2,000 deposit fee + 1,500 change
+// THE W-ANCHOR RULING (the fleet design, source-verified): the W covenant enforces ONLY the
+// per-tx deltas (flush: W' = W + BATCH·D; withdrawal: W' = W − N·D — wcov.mjs has NO genesis
+// value floor), and a withdrawal can never precede a flush (no roots exist until one lands,
+// and the first flush puts BATCH·D = 8·D ≥ N·D into W). The M1-N "born at N×D" anchor was
+// belt-and-braces that PERMANENTLY locks 2·D per pool (wind-down returns W to exactly its
+// genesis value — the anchor never comes back). The FLOAT shape (the library's own default,
+// genesisOutputs wValue = 100_000n) makes W = the live backing EXACTLY at all times, keeps the
+// fail-closed property (a pre-flush withdrawal has no root; an underfunded W cannot balance),
+// and costs ~$0.56 of capital across the entire seven-tier fleet instead of ~333 BCH.
+const POOL_ANCHOR = BigInt(process.env.PQAI_POOL_ANCHOR ?? 400_000); // the float-only genesis (D 100k + W 100k + fees)
+const W_GENESIS = BigInt(process.env.PQAI_WGEN ?? 100_000);           // the W born at the float (see the ruling above)
 const THREAD_ANCHOR = 100_000n;
 const THREAD_BATON_VALUE = 20_000n;
 const CARRIER_VALUE = 5_000n;    // every R-locked carrier output (the pair plan's fixture)
-const NOTE_TAG = 'pqai q100 chipnet'; // deterministic note-seed tag (chipnet demo grade, archived in the state file)
+const NOTE_TAG = process.env.PQAI_TAG ?? 'pqai q100 chipnet'; // deterministic note-seed tag (per-pool in the fleet; archived in the state file)
 const FEE_RATE = 1.1;            // pool txs: fee = ceil(size × 1.1), always ≥ 1 sat/B
 const WALLET_FEE_RATE = 1.05;    // wallet txs
 // THE K-PORT (pusd e27ab4c): the driver reads the SAME env as the engine/covenants — run under
@@ -362,7 +380,7 @@ const phaseGenesis = async () => {
   S.threadMint = { txid: aT.txid, vout: 0, value: String(THREAD_BATON_VALUE) };
 
   // tx B (genesis): spends poolAnchor:0 (the category outpoint) → D + W, the two mutable NFTs, NO minting NFT.
-  const gOuts = genesisOutputs(pool, { wValue: D_SATS * BigInt(POOL_N) });   // M1-N: each withdrawal drops N*D from the W — it must be born covering it
+  const gOuts = genesisOutputs(pool, { wValue: W_GENESIS });   // the FLOAT anchor (the ruling above): the covenant has no floor; the first flush funds the first withdrawal
   const g = { version: 2, locktime: 0, inputs: [{ outpointTransactionHash: hexToBin(S.anchors.pool.txid), outpointIndex: 0, sequenceNumber: 0xffffffff, unlockingBytecode: new Uint8Array(0) }], outputs: [...gOuts, { lockingBytecode: P2PKH, valueSatoshis: 0n }] };
   const srcG = [{ lockingBytecode: P2PKH, valueSatoshis: POOL_ANCHOR }];
   { g.inputs[0].unlockingBytecode = signInput(g, 0, srcG); const r = encodeTransaction(g); const floats = gOuts.reduce((s, o) => s + o.valueSatoshis, 0n); g.outputs[2].valueSatoshis = POOL_ANCHOR - floats - BigInt(Math.ceil(r.length * WALLET_FEE_RATE)); }
@@ -469,6 +487,7 @@ const phaseFlush = async () => {
 };
 
 const phaseWithdraw = async () => {
+  if (PAYOUT_SATS <= 0n) throw new Error(`this tier cannot self-fund: D ${D_SATS} ≤ PHI ${PHI} (the payout would be negative — withdrawal refused)`);
   // M1-N: --notes i,j,… (N = 2 or 4) spends N notes in ONE proof pair; --note i keeps the deployed N=1 shape.
   // The pool's W covenant is N-BAKED at genesis — the leaf count must match it exactly.
   const fi = +(flags.get('root') ?? 0);

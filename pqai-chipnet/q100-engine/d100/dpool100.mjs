@@ -120,12 +120,15 @@ export function stubR100() {
   return asm('DEPTH', 3, 'NUMEQUALVERIFY', 'SIZE', 32, 'NUMEQUALVERIFY', 'DROP', 'SIZE', 40, 'NUMEQUALVERIFY', 'DROP',
     'SIZE', 40, 'NUMEQUALVERIFY', 'DROP', 1);
 }
-export function makePoolD({CAT, R = stubR100(), nIn = 2, wIdx = 1, D = D_DEFAULT, FEE = FEE_DEFAULT} = {}) {
+export function makePoolD({CAT, R = stubR100(), nIn = 2, wIdx = 1, D = D_DEFAULT, FEE = FEE_DEFAULT, N = 1} = {}) {
   const cs = codeSet({D, FEE});
   const Dredeem = buildD({CAT, D, FEE, HF: cs.HF});
   const HR = sha256(R);
-  const Wredeem = buildW({HR, CAT, D, nIn, wIdx, tail: TAIL100});
-  return {...cs, CAT: Buffer.from(CAT), R, HR, nIn, wIdx, Dredeem, Dlocking: p2sh32(Dredeem), Wredeem, Wlocking: p2sh32(Wredeem),
+  // M1-N: the W covenant is N-baked (the tail's NF count drives the chained absence walks + the N*D value
+  // drop); N = 1 keeps the deployed single-'NF' tail — the byte-identity contract (the 671-B W).
+  const Wtail = N === 1 ? TAIL100 : [['ROOT', 40], ...Array.from({length: N}, (_, i) => ['NF' + i, 40]), ['CTXW', 32]];
+  const Wredeem = buildW({HR, CAT, D, nIn, wIdx, tail: Wtail});
+  return {...cs, CAT: Buffer.from(CAT), R, HR, nIn, wIdx, N, Dredeem, Dlocking: p2sh32(Dredeem), Wredeem, Wlocking: p2sh32(Wredeem),
     redeem: Wredeem, locking: p2sh32(Wredeem)};
 }
 

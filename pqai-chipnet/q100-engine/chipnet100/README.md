@@ -75,3 +75,13 @@ WORK IS THIS DRIVER'S `--notes i,j,…` FLOW**: the m1n case with the comma leaf
 check, the [[1]×6]×4 pair counts + the sized pads, wSpendN (pool100), the N×(D−PHI) payouts, nextStateN.
 The live pool already holds 32 notes at root 0 — the exact m1n2 shape (any two leaves {a,b} @ root 0).
 Dry-run first per the standing discipline.
+
+**THE DEPOSITS-INDEX BUG (found by this tranche's M1-N dry run, fixed in the same session)**: the
+deposits loop read `S.notes.length` for each note's derivation index, but the batch is pushed only
+AFTER the loop — every note of a round was built as `note(0)`. **The row-10 rehearsal's 32 on-chain
+notes are all IDENTICAL** (the same nk/r/leaf — the pool accepted the duplicate commitments, every
+root matched on chain, and the single-note withdrawal proved membership of the shared leaf; the
+mechanics all stand, but the rehearsal's anonymity set was degenerate, and an N=2 withdrawal of two
+such notes carries the SAME nullifier twice — which the W's pairwise-distinctness correctly rejects:
+the M1-N dry caught the bug exactly there). The fix: the per-deposit index = `S.notes.length + j`.
+The next rehearsal (the m1n2 pool) carries DISTINCT notes — the honest correction of record.

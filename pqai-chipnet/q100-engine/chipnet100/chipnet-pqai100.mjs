@@ -33,7 +33,7 @@ import {
 import { readVector } from '../../pq-stark-batch/onchain/layoutn.mjs';
 import { vkxA } from '../r100/modela100.mjs';
 import { makePlanA, programA, spendPair, evaluateTxA, verifyTxA } from '../r100/layouta100.mjs';
-import { wSpend100 } from '../r100/pool100.mjs';
+import { wSpend100, wSpendN } from '../r100/pool100.mjs';
 import { tree, treeRoot, treePath } from '../r100/genesis100.mjs';
 import { sha256, ringRoot, keyOf } from '../w/smt.mjs';
 import { ctxOf } from '../r/ctx.mjs';
@@ -69,7 +69,9 @@ for (let i = 0; i < argv.length; i++) {
 const SECRETS = flags.get('secrets') ?? '../chipnet/pqai-ops-wallet.json';
 const STATE_PATH = flags.get('state') ?? './pqai100-chipnet-state.json';
 const PROVER = flags.get('prover') ?? '../prover/target/release/pq-pool-prover';
-const VEC0 = flags.get('vec') ?? '../prover/vectors/Q100/m1q100-pair-0-Q128.json';
+const POOL_N = +(flags.get('n') ?? 1);   // M1-N: the pool's W-covenant N — the pool is BORN at this N (2 or 4); 1 = the deployed shape
+if (!(POOL_N === 1 || POOL_N === 2 || POOL_N === 4)) throw new Error('--n must be 1, 2 or 4 (M1-N is built for N = 2 or 4)');
+const VEC0 = flags.get('vec') ?? (POOL_N > 1 ? `../prover/vectors/Q100-M1N/m1n${POOL_N}-pair-0-Q128.json` : '../prover/vectors/Q100/m1q100-pair-0-Q128.json');
 const DRY = flags.get('dry') === '1';   // the full-driver dress rehearsal: synthetic funding, no electrum, no broadcast
 
 const rev = (b) => Uint8Array.from(b).reverse();
@@ -241,25 +243,33 @@ const tokin = (catInternal, commitment, capability = 'mutable') => ({ amount: 0n
 // the Q100 R program: the vk from ANY official pair vector (statement-level, note-independent);
 // the program bytes bake the categories via the gen opts (the t-8's pattern).
 const PAIR_COUNTS = [[2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]];
+// M1-N: QPQ = 1 (the ~5-KB per-query data busts the 10-KB unlocking cap at 2) over 4 txs (the 100-KB
+// whole-tx gate) — the QRY inputs distributed exactly like grade-a100's counts; the pads per PAD_TABLE.
+const planCounts = (vk) => {
+  if (!(vk.m1n > 1)) return PAIR_COUNTS;
+  const QPQ = 1, TXS = 4, groups = Math.ceil(vk.Q / QPQ);
+  return Array.from({length: TXS}, (_, t) => Array.from({length: Math.floor(groups / TXS) + (t < groups % TXS ? 1 : 0)}, () => QPQ));
+};
+const padsOf = (vk) => (vk.m1n > 1 ? {padFin: true, padQry: true} : {});
 const buildPlan = (v) => {
   const vk = vkxA(v);
   // wCategory: the head PINS the W input's token category (WCAT‖0x01) — without it the plan bakes the bench's
   // W_TEST_CATEGORY and every real-pool withdrawal dies at the head's UTXOTOKENCATEGORY check (the t-8's driver
   // passed wCategory: CAT_BYTES(); the pin makes R pool-specific BY DESIGN — gena100.mjs:62/331).
-  const plan = { ...makePlanA(vk, PAIR_COUNTS, { nc: 3, ctx: 'witness', w: true, pair: true, wCategory: CAT_BYTES() }), thread: { category: THR_BYTES() } };
+  const plan = { ...makePlanA(vk, planCounts(vk), { nc: 3, ctx: 'witness', w: true, pair: true, wCategory: CAT_BYTES() }), thread: { category: THR_BYTES() } };
   return { vk, plan };
 };
 const buildPool = () => {
   const v0 = readVector(VEC0);
   const { vk, plan } = buildPlan(v0);
   const pis0 = v0.public_values.flat().map(BigInt);
-  const pg = programA(vk, pis0, plan, { padBlobs: true, nodeCategory: THR_BYTES(), pool: CAT_BYTES() });
-  const pool = makePoolD({ CAT: CAT_BYTES(), R: pg.redeem, nIn: pg.inCount[pg.inCount.length - 1], wIdx: pg.wIdx, D: D_SATS, FEE: FEE_DEP });
+  const pg = programA(vk, pis0, plan, { padBlobs: true, ...padsOf(vk), nodeCategory: THR_BYTES(), pool: CAT_BYTES() });
+  const pool = makePoolD({ CAT: CAT_BYTES(), R: pg.redeem, nIn: pg.inCount[pg.inCount.length - 1], wIdx: pg.wIdx, D: D_SATS, FEE: FEE_DEP, N: POOL_N });
   return { R: pg.redeem, pool, pg, vk, plan };
 };
 const poolOf = () => {
   const p = S.pool;
-  return makePoolD({ CAT: CAT_BYTES(), R: hexToBin(p.R), nIn: p.nIn, wIdx: p.wIdx, D: BigInt(p.D), FEE: BigInt(p.FEE) });
+  return makePoolD({ CAT: CAT_BYTES(), R: hexToBin(p.R), nIn: p.nIn, wIdx: p.wIdx, D: BigInt(p.D), FEE: BigInt(p.FEE), N: p.N ? +p.N : 1 });
 };
 const dState = () => { const d = new DState(); const s = S.dState; if (s) { d.len = s.len; d.chain = Buffer.from(s.chain, 'hex'); d.count = s.count; d.F = s.F.map((x) => Buffer.from(x, 'hex')); d.pending = s.pending.map((x) => Buffer.from(x, 'hex')); d.leaves = s.leaves.map((x) => Buffer.from(x, 'hex')); } return d; };
 const wState = () => { const w = new WState(); const s = S.wState; if (s) { w.keys = s.keys.map(BigInt); w.slots = s.slots.map((x) => Buffer.from(x, 'hex')); w.epoch = s.epoch; } return w; };
@@ -340,7 +350,7 @@ const phaseGenesis = async () => {
   S.threadMint = { txid: aT.txid, vout: 0, value: String(THREAD_BATON_VALUE) };
 
   // tx B (genesis): spends poolAnchor:0 (the category outpoint) → D + W, the two mutable NFTs, NO minting NFT.
-  const gOuts = genesisOutputs(pool);
+  const gOuts = genesisOutputs(pool, { wValue: D_SATS * BigInt(POOL_N) });   // M1-N: each withdrawal drops N*D from the W — it must be born covering it
   const g = { version: 2, locktime: 0, inputs: [{ outpointTransactionHash: hexToBin(S.anchors.pool.txid), outpointIndex: 0, sequenceNumber: 0xffffffff, unlockingBytecode: new Uint8Array(0) }], outputs: [...gOuts, { lockingBytecode: P2PKH, valueSatoshis: 0n }] };
   const srcG = [{ lockingBytecode: P2PKH, valueSatoshis: POOL_ANCHOR }];
   { g.inputs[0].unlockingBytecode = signInput(g, 0, srcG); const r = encodeTransaction(g); const floats = gOuts.reduce((s, o) => s + o.valueSatoshis, 0n); g.outputs[2].valueSatoshis = POOL_ANCHOR - floats - BigInt(Math.ceil(r.length * WALLET_FEE_RATE)); }
@@ -349,7 +359,7 @@ const phaseGenesis = async () => {
   const gT = await broadcast(encodeTransaction(g), 'genesis (D + W)');
   S.dOutpoint = { txid: gT.txid, vout: 0 }; S.dValue = String(gOuts[0].valueSatoshis);
   S.wOutpoint = { txid: gT.txid, vout: 1 }; S.wValue = String(gOuts[1].valueSatoshis);
-  S.pool = { R: hex(R), nIn: pg.inCount[pg.inCount.length - 1], wIdx: pg.wIdx, D: String(D_SATS), FEE: String(FEE_DEP) };
+  S.pool = { R: hex(R), nIn: pg.inCount[pg.inCount.length - 1], wIdx: pg.wIdx, D: String(D_SATS), FEE: String(FEE_DEP), N: POOL_N };
   S.notes = []; S.roots = []; S.epoch = 0; S.withdrawals = [];
   const d = new DState(); putD(d);
   const w = new WState(); putW(w);
@@ -385,7 +395,12 @@ const phaseDeposits = async () => {
   let dOp = { ...S.dOutpoint }, dValue = BigInt(S.dValue);
   const built = [];
   for (let j = 0; j < 16; j++) {
-    const i = S.notes.length;
+    // BUG FIX (found by the M1-N dry): S.notes is pushed only AFTER this loop — reading its length
+    // here built every note of the round as note(0) (the row-10 rehearsal's 32 notes are all
+    // IDENTICAL: same nk/r/leaf — the pool accepted them, every root matched, but the anonymity
+    // set was degenerate, and an N=2 withdrawal of two such notes carries the SAME NF twice —
+    // correctly rejected by the W's pairwise-distinctness). The per-deposit index = length + j.
+    const i = S.notes.length + j;
     const n = note(i);
     const tx = depositTx(pool, { d, dUtxo: up(dOp.txid, dOp.vout, dValue), C: lanes5(n.leaf), fund: up(ftxId, j, DEPOSIT_FUND) });
     // input 1 (the fund input) is OUR P2PKH, not the P2SH32(OP_1) fixture; the change output is ours too.
@@ -442,34 +457,41 @@ const phaseFlush = async () => {
 };
 
 const phaseWithdraw = async () => {
-  const ni = +(flags.get('note') ?? 3);
+  // M1-N: --notes i,j,… (N = 2 or 4) spends N notes in ONE proof pair; --note i keeps the deployed N=1 shape.
+  // The pool's W covenant is N-BAKED at genesis — the leaf count must match it exactly.
   const fi = +(flags.get('root') ?? 0);
+  const PN = S.pool.N ? +S.pool.N : 1;
+  const leaves = flags.get('notes') ? flags.get('notes').split(',').map((x) => +x.trim()) : [+(flags.get('note') ?? 3)];
+  const N = leaves.length;
+  if (N !== PN) throw new Error(`the pool's W covenant is N=${PN} but this withdrawal carries ${N} note(s) — use ${PN > 1 ? `--notes with exactly ${PN} leaves` : '--note'}`);
+  if (new Set(leaves).size !== N) throw new Error('duplicate note in the list');
   await elConnect();
   const pool = poolOf();
-  if (ni >= S.notes.length) throw new Error(`note ${ni} not deposited (${S.notes.length} notes)`);
+  for (const ni of leaves) if (ni >= S.notes.length) throw new Error(`note ${ni} not deposited (${S.notes.length} notes)`);
   if (fi >= S.roots.length) throw new Error(`root ${fi} not flushed (${S.roots.length} roots)`);
 
-  // 1. prove the M1Q100 statement AS A PAIR (ds=0/ds=1): note ni against root fi, CTX bound to our payout.
-  //    The witness: nk[4] r[4] then the 30 siblings (level 0 first) x 5 lanes — 158 lanes of 16 hex (BE < p).
+  // 1. prove the statement AS A PAIR (ds=0/ds=1): the N notes against root fi, CTX bound to our N payouts.
+  //    The witness per note: nk[4] r[4] then the 30 siblings (level 0 first) x 5 lanes — N x 158 lanes of 16 hex (BE < p).
   const levels = treeOf(fi);
   const root = treeRoot(levels);
-  const n = stNote(ni);
-  const sibs = treePath(levels, ni);
-  const payouts = [{ lockingBytecode: P2PKH, valueSatoshis: PAYOUT_SATS }];
+  const notes = leaves.map(stNote);
+  const payouts = Array.from({ length: N }, () => ({ lockingBytecode: P2PKH, valueSatoshis: PAYOUT_SATS }));
   const ctx = ctxOf(payouts);
+  const WLBL = N > 1 ? `${N} notes (${leaves.join(',')})` : `note${leaves[0]}`;   // the label for every broadcast/confirm line
   const hex16 = (x) => BigInt(x).toString(16).padStart(16, '0');
-  const wit = [...n.nk, ...n.r, ...sibs.flat()].map(hex16).join('');
-  if (wit.length !== 16 * 158) throw new Error(`witness lanes: ${wit.length / 16} (want 158)`);
-  const vfile = `./pqai100-proof-note${ni}-root${fi}.json`;
+  const wit = notes.flatMap((n) => [...n.nk, ...n.r, ...treePath(levels, n.index).flat()]).map(hex16).join('');
+  if (wit.length !== 16 * 158 * N) throw new Error(`witness lanes: ${wit.length / 16} (want ${158 * N})`);
+  const vfile = `./pqai100-proof-n${N}-${leaves.join('_')}-root${fi}.json`;
+  const caseName = N > 1 ? `m1n${N}@${notes.map((n) => n.index).join(',')}@0@${ctx.hex}@${wit}` : `m1q100@${notes[0].index}@0@${ctx.hex}@${wit}`;
   const t0 = Date.now();
-  execFileSync('nice', [PROVER, 'pair', '--case', `m1q100@${ni}@0@${ctx.hex}@${wit}`, '--set', 'Q128', '--seed', String(4000 + ni * 10 + fi), '--out', vfile], { env: { ...process.env, RAYON_NUM_THREADS: '4' }, stdio: ['ignore', 'ignore', 'inherit'] });
-  log(`proved note ${ni} @ root ${fi} as a ds=0/ds=1 PAIR in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  execFileSync('nice', [PROVER, 'pair', '--case', caseName, '--set', 'Q128', '--seed', String(4000 + leaves[0] * 10 + fi), '--out', vfile], { env: { ...process.env, RAYON_NUM_THREADS: '4' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  log(`proved ${N > 1 ? `notes ${leaves.join('+')} (m1n${N})` : `note ${leaves[0]}`} @ root ${fi} as a ds=0/ds=1 PAIR in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   const v = readVector(vfile);
   const pis = v.public_values.flat().map(BigInt);
-  const want = [...root, ...n.nf, ...ctx.lanes];
-  if (!want.every((x, j) => x === pis[j])) throw new Error('public values differ from (root, NF, CTX)');
-  if (pis.length !== 14) throw new Error(`pis lanes: ${pis.length} (want 14)`);
-  log(`  public values (root, NF, CTX) match ✓ pair proofs ${v.proofs.map((p) => Math.floor((p.proof_hex.length / 2))).join(' / ')} B`);
+  const want = [...root, ...notes.flatMap((n) => n.nf), ...ctx.lanes];
+  if (!want.every((x, j) => x === pis[j])) throw new Error(`public values differ from (root, NF${N > 1 ? 's' : ''}, CTX)`);
+  if (pis.length !== 9 + 5 * N) throw new Error(`pis lanes: ${pis.length} (want ${9 + 5 * N})`);
+  log(`  public values (root, NF${N > 1 ? 's' : ''}, CTX) match ✓ pair proofs ${v.proofs.map((p) => Math.floor((p.proof_hex.length / 2))).join(' / ')} B`);
 
   // 2. build the 4-tx pair plan against the REAL W state
   const { vk, plan } = buildPlan(v);
@@ -477,9 +499,12 @@ const phaseWithdraw = async () => {
   if (hex(vkHash(vk)) !== hex(vkHash(vk0))) throw new Error('the fresh vector\'s vk differs from the pool\'s (config drift)');
   const w = wState();
   const st = { keys: w.keys, slots: w.slots, histRoot: ringRoot(w.slots), epoch: w.epoch, value: BigInt(S.wValue), outpoint: hexToBin(S.wOutpoint.txid), index: S.wOutpoint.vout };
-  const ws = wSpend100(pool, st, pis.slice(0, 5), pis.slice(5, 10));
-  if (ws.present) throw new Error(`note ${ni} already withdrawn (key in the nullifier set)`);
-  const sp = spendPair(vk, plan, Buffer.from(v.proofs[0].proof_hex, 'hex'), Buffer.from(v.proofs[1].proof_hex, 'hex'), pis, [ws.out0, ...payouts], { w: ws.w, gen: { padBlobs: true, nodeCategory: THR_BYTES(), pool: CAT_BYTES() } });
+  const ws = N > 1
+    ? wSpendN(pool, st, pis.slice(0, 5), Array.from({ length: N }, (_, i) => pis.slice(5 + 5 * i, 10 + 5 * i)))
+    : wSpend100(pool, st, pis.slice(0, 5), pis.slice(5, 10));
+  if (N === 1 && ws.present) throw new Error(`note ${leaves[0]} already withdrawn (key in the nullifier set)`);
+  // (N > 1: wSpendN itself throws on any present key — the honest path withdraws absent keys only)
+  const sp = spendPair(vk, plan, Buffer.from(v.proofs[0].proof_hex, 'hex'), Buffer.from(v.proofs[1].proof_hex, 'hex'), pis, [ws.out0, ...payouts], { w: ws.w, gen: { padBlobs: true, ...padsOf(vk), nodeCategory: THR_BYTES(), pool: CAT_BYTES() } });
   const pg = sp.pg;
   const [tx0, tx1, tx2, tx3] = sp.txs;
   log(`  plan: ${sp.txs.map((t) => `${t.transaction.inputs.length}in/${t.transaction.outputs.length}out`).join(' · ')} — ${sp.txs.map((t) => t.txBytes).join(' + ')} B`);
@@ -506,7 +531,7 @@ const phaseWithdraw = async () => {
   for (let j = chained1 + 1; j < n1; j++) tx1.sourceOutputs[j].valueSatoshis = CARRIER_VALUE + perFresh1;
   for (let j = 1; j < n2 - 1; j++) tx2.sourceOutputs[j].valueSatoshis = CARRIER_VALUE + perMid2;
   // tx3's fee check: inSum − outSum = (n3−1)×5,000 + PHI ≥ size × 1 (asserted, not engineered)
-  const fee3 = BigInt(n3 - 1) * CARRIER_VALUE + PHI;
+  const fee3 = BigInt(n3 - 1) * CARRIER_VALUE + PHI * BigInt(N);   // M1-N: N payouts leave N*PHI of fee
   if (fee3 < BigInt(tx3.txBytes)) throw new Error(`tx3 fee ${fee3} < size ${tx3.txBytes}`);
   log(`  fees: tx0 ${fee0} (baton in0 ${batonIn0}) · tx1 ${fee1} (${fresh1} fresh × ${CARRIER_VALUE + perFresh1}) · tx2 ${fee2} (${n2 - 2} × ${CARRIER_VALUE + perMid2}) · tx3 ${fee3} (the D−PHI delta)`);
 
@@ -534,7 +559,7 @@ const phaseWithdraw = async () => {
   const { out } = pick(await myUtxos(), need, new Set([`${batonIn.txid}:${batonIn.vout}`]));
   const ftx = walletTx([batonIn, ...out], [...funds, { lockingBytecode: P2PKH, valueSatoshis: THREAD_BATON_VALUE, token: batonIn.token }]);
   mustVerify(ftx.txObj, ftx.sourceOutputs, 'withdrawal fund tx');
-  await broadcast(ftx.raw, `withdrawal fund tx (note${ni}@root${fi})`);
+  await broadcast(ftx.raw, `withdrawal fund tx (${WLBL}@root${fi})`);
   S.threadMint = { txid: ftx.txid, vout: funds.length, value: String(THREAD_BATON_VALUE) }; // the passthrough output
   saveState(S);
 
@@ -583,22 +608,22 @@ const phaseWithdraw = async () => {
   }
   libR(tx3, pg, wIdx, 'tx3 (B-tail + W)');
 
-  await broadcast(raw0, `withdrawal note${ni}@root${fi} tx0 (A-opener)`);
-  await broadcast(raw1, `withdrawal note${ni}@root${fi} tx1 (A-tail)`);
-  await broadcast(raw2, `withdrawal note${ni}@root${fi} tx2 (B-opener)`);
+  await broadcast(raw0, `withdrawal ${WLBL}@root${fi} tx0 (A-opener)`);
+  await broadcast(raw1, `withdrawal ${WLBL}@root${fi} tx1 (A-tail)`);
+  await broadcast(raw2, `withdrawal ${WLBL}@root${fi} tx2 (B-opener)`);
   const raw3 = encodeTransaction(tx3.transaction);
   const id3 = Buffer.from(hash256(raw3)).reverse().toString('hex');
-  await broadcast(raw3, `withdrawal note${ni}@root${fi} tx3 (B-tail + W)`);
-  await waitConfirmed(id3, `withdrawal note${ni}@root${fi}`);
+  await broadcast(raw3, `withdrawal ${WLBL}@root${fi} tx3 (B-tail + W)`);
+  await waitConfirmed(id3, `withdrawal ${WLBL}@root${fi}`);
   const height = (await elOk('blockchain.transaction.get_merkle', id3)).block_height;
   // confirmations for the whole chain
   for (const [id, lbl] of [[id0, 'tx0'], [id1, 'tx1'], [id2, 'tx2']]) await waitConfirmed(id, `withdrawal ${lbl}`).catch(() => log(`  ${lbl}: confirmation check skipped (parent of a confirmed child)`));
-  S.wState.keys.push(String(ws.K));
+  for (const K of (ws.Ks ?? [ws.K])) S.wState.keys.push(String(K));
   S.wValue = String(ws.out0.valueSatoshis);
   S.wOutpoint = { txid: id3, vout: 0 };
-  S.withdrawals.push({ note: ni, root: fi, tx: [id0, id1, id2, id3], payout: String(PAYOUT_SATS), slot: ws.slot, block: height, bytes: [raw0.length, raw1.length, raw2.length, raw3.length] });
+  S.withdrawals.push({ note: leaves[0], notes: N > 1 ? leaves : undefined, n: N, root: fi, tx: [id0, id1, id2, id3], payout: String(PAYOUT_SATS * BigInt(N)), slot: ws.slot, block: height, bytes: [raw0.length, raw1.length, raw2.length, raw3.length] });
   saveState(S);
-  log(`PAIR WITHDRAWAL note${ni}@root${fi} CONFIRMED at block ${height} — payout ${PAYOUT_SATS} sats publicly at ${sec.address}`);
+  log(`PAIR WITHDRAWAL ${N > 1 ? `${N} notes (${leaves.join(',')})` : `note${leaves[0]}`}@root${fi} CONFIRMED at block ${height} — ${N} payout${N > 1 ? 's' : ''} of ${PAYOUT_SATS} sats each publicly at ${sec.address}`);
   log(`  the receipt chain: NFT_1A ${hex(Uint8Array.from(tx0.transaction.outputs[1].token.nft.commitment).subarray(0, 10))}… → NFT_2B → NFT_3B — both proofs verified on chain`);
 };
 

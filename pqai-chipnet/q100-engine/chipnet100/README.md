@@ -51,6 +51,19 @@ The parameters (D 1,000,000 / f 10,000 / PHI 210,000 / KEEPER_FEE 70,000 / POOL_
 2,150,000 / DEPOSIT_FUND 1,013,500) + the k (PQAI_K_LOG=3) are per-pool deployment parameters
 set at setup/genesis.
 
+## The public flush-queue probe (the owner's ask 2026-12-12: "is there any way to know what the current flush queue is?")
+
+**YES — the queue is fully public on chain, by design.** Every deposit is a plain transaction
+at the pool's PUBLISHED D-covenant locking, and every flush spends BOTH the D and the W UTXOs —
+so anyone counts the queued deposits since the last flush with nothing but the registry's
+lockings + a public electrum. `queue-scan.mjs` is that scan (usage in its header; run from this
+dir): verified against the live m1n2 pool — 16 deposits counted from the chain alone, queue 0,
+matching the operator state exactly. Deposits until the next flush = 2^k − queued. The covenant
+keeps the same books: the D covenant's NFT commitment binds SHA-256(len ‖ chain) of the whole
+queue and every flush re-derives it on chain (the flushBlob's SHA-256(0x10 ‖ chain) check), so
+the public count and the covenant's accounting can never disagree. The wallet UX = a queue-depth
+indicator over the same scan.
+
 ## The measured chipnet economics (D = 100,000 sats, the t-8 demo denomination)
 
 - deposit 763 B; flush 66,377 B over 8 covenant inputs (keeper fee 70,000 = 1.05 sat/B); the pair withdrawal

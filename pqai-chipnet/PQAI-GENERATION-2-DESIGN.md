@@ -222,6 +222,15 @@ Next: the tier fleet (§3), then mainnet on the owner's GO. (The m1n4 shape stay
   note withdrawing against root 16). The stranding corner (a dying tier leaves ≤ 2^k−1 queued) is
   relieved by the permissionless top-up: anyone deposits the missing slots — ordinary withdrawable
   notes — and the chunk flushes, landing everyone. No admin key exists anywhere.
+- **QUEUE VISIBILITY (the owner's ask 2026-12-12)**: the flush queue is fully public on chain —
+  every deposit is a plain tx at the pool's published D-covenant locking and every flush spends
+  both state UTXOs, so anyone counts the queued deposits since the last flush (a block explorer's
+  address page, a wallet's queue-depth indicator, or the committed `queue-scan.mjs` probe — all
+  with nothing but the public lockings + a public electrum; verified against the live m1n2 pool:
+  16 deposits counted from the chain alone, queue 0). Deposits until the next flush = 2^k −
+  queued. The covenant keeps the same books — the D covenant's commitment binds a hash of the
+  whole queue and every flush re-derives it on chain — so the public count and the covenant's
+  accounting can never disagree.
 - **THE SELF-FUNDING FEE MODEL (the owner's order 2026-12-12: "let's make the withdrawal
   self-funding too")** — every fee is prepaid by the users; no operator subsidy exists anywhere:
   - **The deposit leg**: the depositor pays D + f (f = the per-deposit flush share, 10,000 sats).

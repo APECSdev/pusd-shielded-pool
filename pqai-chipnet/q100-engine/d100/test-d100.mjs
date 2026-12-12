@@ -18,7 +18,7 @@
 // usage: node test-d100.mjs [--flushes 17] [--out results/q100-d.json]
 import {writeFileSync, mkdirSync} from 'node:fs';
 import {makePoolD, DState, WState, depositTx, flushTx, flushPlan, runTx, noteOf, noteLanes, withdrawTx100, WORKER_VALUE, FUND_LOCKING} from './dpool100.mjs';
-import {BATCH, MAX_COUNT, OP_E} from './dcov100.mjs';
+import {BATCH, K_LOG, NLEVEL, MAX_COUNT, OP_E, A_NAME, B_NAME, H0_NAME, MID_NAMES} from './dcov100.mjs';
 import {P, lanes5} from '../r100/p12gl.mjs';
 import {nfBytes, keyOf, ringPath, ringRoot, Z40, Z, sha256} from '../w/smt.mjs';
 import {tree, treeRoot, TREE_DEPTH} from '../r100/genesis100.mjs';
@@ -124,8 +124,8 @@ for (let f = 0; f < 4; f++) {
   const ringOk = S.w.histRoot().equals(ringRoot(Array.from({length: 16}, (_, i) => S.roots[i] ?? Z40)));
   const eq = offB.equals(p.rootBytes);
   // withdraw one note of this flush against its root
-  const wd = withdrawal(S.notes[16 * f + 3], p.rootBytes);
-  const wOk = acc('seq', `flush ${f}: note ${16 * f + 3} withdrawn against root ${f} (stand-in R100)`, wd.tx, [null, null]);
+  const wd = withdrawal(S.notes[BATCH * f + 3], p.rootBytes);
+  const wOk = acc('seq', `flush ${f}: note ${BATCH * f + 3} withdrawn against root ${f} (stand-in R100)`, wd.tx, [null, null]);
   if (wOk) applyWithdrawal(wd);
   res.seq.push({flush: f, leaves: S.notes.length, root: p.rootBytes.toString('hex'), offline: offB.toString('hex'), rootEqualsOffline: eq, histRootEqualsRing: ringOk,
     count: S.d.count, epoch: S.w.epoch, bytes: r.bytes, maxPct: r.maxPct, withdrawal: wOk});
@@ -160,47 +160,47 @@ rej('deposit', 'output 0 locking: W\'s locking', dep({t: {out0: (o) => ({...o, l
 rej('deposit', 'output 0 NFT immutable', dep({t: {out0: (o) => ({...o, token: {...o.token, nft: {...o.token.nft, capability: 'none'}}})}}), {rejecter: 0, others: 'accept'});
 rej('deposit', 'D at input 1 (inputs swapped)', dep({t: {tx: (t) => { const i = t.transaction.inputs, so = t.sourceOutputs; [i[0], i[1]] = [i[1], i[0]]; [so[0], so[1]] = [so[1], so[0]]; return t; }}}), {rejecter: 1});
 rej('deposit', 'D token moved to output 1, output 0 plain', dep({t: {tx: (t) => { const o = t.transaction.outputs; const tok = o[0].token; o[0] = {...o[0], token: undefined}; o[1] = {...o[1], token: tok}; return t; }}}), {rejecter: 0});
-{ // full queue: 16 pending leaves (after 16 more deposits), a 17th is rejected
+{ // full queue: BATCH pending leaves (after BATCH more deposits), one more is rejected
   const save = {...S, d: S.d.clone()};
   for (let j = 0; j < BATCH; j++) deposit(noteN(S.notes.length));
-  rej('deposit', 'a 17th deposit on a full queue (len = 16)', depositTx(pool, {d: S.d, dUtxo: S.dUtxo, C: C0, fund: nextOp(2_000_000n)}), {rejecter: 0, others: 'accept'});
-  // ---- flush families on this state (16 queued, count 64, epoch 4)
+  rej('deposit', `a ${BATCH + 1}th deposit on a full queue (len = ${BATCH})`, depositTx(pool, {d: S.d, dUtxo: S.dUtxo, C: C0, fund: nextOp(2_000_000n)}), {rejecter: 0, others: 'accept'});
+  // ---- flush families on this state (BATCH queued, count ${5 * BATCH}, epoch 4)
   const fx = (t = {}, extra = {}) => flushTx(pool, {d: S.d, w: S.w, dUtxo: S.dUtxo, wUtxo: S.wUtxo, t, ...extra});
   const plan = flushPlan(S.d, S.w);
-  acc('flush', 'control: an honest flush (count 64, epoch 4)', fx(), FLUSH_ROLES);
+  acc('flush', `control: an honest flush (count ${S.d.count}, epoch ${S.w.epoch})`, fx(), FLUSH_ROLES);
   const wset = (k, v) => (w) => ({...w, [k]: v});
   rej('frontier', 'FR byte 0 flipped', fx({wit: (w) => wset('FR', (() => { const b = Buffer.from(w.FR); b[0] ^= 1; return b; })())(w)}), {rejecter: 0});
-  rej('frontier', 'FR entry of level 6 (the set bit of 64) replaced by Z40', fx({wit: (w) => wset('FR', (() => { const b = Buffer.from(w.FR); Z40.copy(b, 40 * 2); return b; })())(w)}), {rejecter: 0});
-  rej('frontier', 'FR entries of levels 6 and 7 swapped', fx({wit: (w) => { const b = Buffer.from(w.FR); const a = Buffer.from(b.subarray(80, 120)); b.copy(b, 80, 120, 160); a.copy(b, 120); return {...w, FR: b}; }}), {rejecter: 0});
+  rej('frontier', `FR entry of the set bit of count ${S.d.count} replaced by Z40`, fx({wit: (w) => wset('FR', (() => { const b = Buffer.from(w.FR); const sbi = 31 - Math.clz32(Number(S.d.count)) - K_LOG; Z40.copy(b, 40 * sbi); return b; })())(w)}), {rejecter: 0});
+  rej('frontier', 'FR entries of the set-bit level and the next swapped', fx({wit: (w) => { const b = Buffer.from(w.FR); const sbi = 31 - Math.clz32(Number(S.d.count)) - K_LOG; const o0 = 40 * sbi; const a = Buffer.from(b.subarray(o0, o0 + 40)); b.copy(b, o0, o0 + 40, o0 + 80); a.copy(b, o0 + 40); return {...w, FR: b}; }}), {rejecter: 0});
   rej('frontier', 'FR of 25 entries', fx({wit: (w) => wset('FR', w.FR.subarray(40))(w)}), {rejecter: 0});
-  rej('frontier', 'count + 16 (FR unchanged)', fx({wit: (w) => wset('count', w.count + 16)(w)}), {rejecter: 0});
-  rej('frontier', 'count - 16 (FR unchanged)', fx({wit: (w) => wset('count', w.count - 16)(w)}), {rejecter: 0});
+  rej('frontier', `count + ${BATCH} (FR unchanged)`, fx({wit: (w) => wset('count', w.count + BATCH)(w)}), {rejecter: 0});
+  rej('frontier', `count - ${BATCH} (FR unchanged)`, fx({wit: (w) => wset('count', w.count - BATCH)(w)}), {rejecter: 0});
   // a consistent but wrong frontier needs a SHA-256 collision; the reference's frontier for another count
-  { const d2 = S.d.clone(); d2.count = 48; d2.F = [...S.d.F]; d2.F[0] = plan.mid.A8; const p2 = flushPlan(d2, S.w);
-    rej('frontier', 'the IO and witness of another frontier (count 48), against this depHash', fx({wit: () => p2.wit, io: () => p2.IO}), {rejecter: 0}); }
+  { const d2 = S.d.clone(); d2.count = S.d.count - BATCH; d2.F = [...S.d.F]; d2.F[0] = plan.mid[A_NAME]; const p2 = flushPlan(d2, S.w);
+    rej('frontier', `the IO and witness of another frontier (count ${d2.count}), against this depHash`, fx({wit: () => p2.wit, io: () => p2.IO}), {rejecter: 0}); }
   rej('ring', 'RING: old slot value flipped', fx({wit: (w) => { const b = Buffer.from(w.RING); b[0] ^= 1; return {...w, RING: b}; }}), {rejecter: 0});
   rej('ring', 'RING: a hash sibling flipped', fx({wit: (w) => { const b = Buffer.from(w.RING); b[120] ^= 1; return {...w, RING: b}; }}), {rejecter: 0});
   // (slot 5's path equals slot 4's while slots 4..7 are all Z40: not a tamper; slot 0 holds root 0)
   { const r0 = Buffer.concat([S.w.slots[0], ringPath(S.w.slots, 0)]); if (r0.equals(plan.wit.RING)) throw new Error('no-op ring tamper');
     rej('ring', 'RING: slot 0\'s value and path (epoch mod 16 = 4)', fx({wit: (w) => ({...w, RING: r0})}), {rejecter: 0}); }
   rej('ring', 'RING of 168 B (no old value)', fx({wit: (w) => ({...w, RING: w.RING.subarray(40)})}), {rejecter: 0});
-  const midSet = (k, v) => (w) => { const m = Buffer.from(w.MID); const off = {A8: 0, B8: 40, H10: 80, H17: 120, H24: 160, ROOT: 200, X: 240}[k]; v.copy(m, off); return {...w, MID: m}; };
+  const midSet = (k, v) => (w) => { const m = Buffer.from(w.MID); const off = Object.fromEntries(MID_NAMES.map((n, i) => [n, 40 * i])); v.copy(m, off[k]); return {...w, MID: m}; };
   const flipB = (b) => { const c = Buffer.from(b); c[3] ^= 1; return c; };
   rej('mid', 'MID: ROOT flipped (workers keep the honest IO)', fx({wit: midSet('ROOT', flipB(plan.mid.ROOT))}), {rejecter: 0});
-  rej('mid', 'MID: A8 flipped (workers keep the honest IO)', fx({wit: midSet('A8', flipB(plan.mid.A8))}), {rejecter: 0});
+  rej('mid', `MID: ${A_NAME} flipped (workers keep the honest IO)`, fx({wit: midSet(A_NAME, flipB(plan.mid[A_NAME]))}), {rejecter: 0});
   rej('mid', 'MID: X flipped (workers keep the honest IO)', fx({wit: midSet('X', flipB(plan.mid.X))}), {rejecter: 0});
   // consistent wrong claims: D's IO, the worker IO and D's outputs agree; the worker that computes the node rejects
   const outW = (root) => (o) => { const w2 = S.w.clone(); w2.slots[S.w.epoch % 16] = root; w2.epoch++; o[1] = {...o[1], token: tokenOf(pool.CAT, w2.commitment())}; return o; };
   const swapNode = (io, a, b) => Buffer.from(io.toString('hex').split(a.toString('hex')).join(b.toString('hex')), 'hex');
   { const bad = flipB(plan.mid.ROOT);
     rej('mid', 'a wrong ROOT claimed consistently (MID, worker 6 IO, W\'s histRoot\'): worker 6 rejects', fx({wit: midSet('ROOT', bad), io: (IO) => [IO[0], IO[1], IO[2], IO[3], IO[4], swapNode(IO[5], plan.mid.ROOT, bad)], outputs: outW(bad)}), {rejecter: 7, others: 'accept'}); }
-  { const bad = flipB(plan.mid.H10);
-    rej('mid', 'a wrong H10 claimed consistently (MID, workers 3 and 4 IO): worker 3 rejects (worker 4, starting from it, misses H17)', fx({wit: midSet('H10', bad), io: (IO) => [IO[0], IO[1], swapNode(IO[2], plan.mid.H10, bad), swapNode(IO[3], plan.mid.H10, bad), IO[4], IO[5]]}), {rejecter: 4}); }
-  { const bad = flipB(plan.mid.A8);
-    rej('mid', 'a wrong A8 claimed consistently (MID, workers 1 and 3 IO): worker 1 rejects (worker 3, starting from it, misses H10)', fx({wit: midSet('A8', bad), io: (IO) => [swapNode(IO[0], plan.mid.A8, bad), IO[1], swapNode(IO[2], plan.mid.A8, bad), IO[3], IO[4], IO[5]]}), {rejecter: 2}); }
-  { const bad = flipB(plan.mid.B8);
-    rej('mid', 'a wrong B8 claimed consistently (MID, workers 2 and 3 IO): worker 2 rejects (worker 3, starting from it, misses H10)', fx({wit: midSet('B8', bad), io: (IO) => [IO[0], swapNode(IO[1], plan.mid.B8, bad), swapNode(IO[2], plan.mid.B8, bad), IO[3], IO[4], IO[5]]}), {rejecter: 3}); }
-  { // X: count 64 -> l0 = 4 (bit 4 is 0): X = the subtree root X16, asserted by worker 3 (which holds level 4) and written to F'[4]
+  { const bad = flipB(plan.mid[H0_NAME]);
+    rej('mid', `a wrong ${H0_NAME} claimed consistently (MID, workers 3 and 4 IO): worker 3 rejects (worker 4, starting from it, misses the next mid node)`, fx({wit: midSet(H0_NAME, bad), io: (IO) => [IO[0], IO[1], swapNode(IO[2], plan.mid[H0_NAME], bad), swapNode(IO[3], plan.mid[H0_NAME], bad), IO[4], IO[5]]}), {rejecter: 4}); }
+  { const bad = flipB(plan.mid[A_NAME]);
+    rej('mid', `a wrong ${A_NAME} claimed consistently (MID, workers 1 and 3 IO): worker 1 rejects (worker 3, starting from it, misses the next mid node)`, fx({wit: midSet(A_NAME, bad), io: (IO) => [swapNode(IO[0], plan.mid[A_NAME], bad), IO[1], swapNode(IO[2], plan.mid[A_NAME], bad), IO[3], IO[4], IO[5]]}), {rejecter: 2}); }
+  { const bad = flipB(plan.mid[B_NAME]);
+    rej('mid', `a wrong ${B_NAME} claimed consistently (MID, workers 2 and 3 IO): worker 2 rejects (worker 3, starting from it, misses the next mid node)`, fx({wit: midSet(B_NAME, bad), io: (IO) => [IO[0], swapNode(IO[1], plan.mid[B_NAME], bad), swapNode(IO[2], plan.mid[B_NAME], bad), IO[3], IO[4], IO[5]]}), {rejecter: 3}); }
+  { // X: the new frontier node (the batch root's subtree), asserted by worker 3 and written to F'[0]
     const bad = flipB(plan.mid.X);
     const d2 = plan.d2.clone(); d2.F = [...plan.d2.F]; d2.F[0] = bad;
     rej('mid', 'a wrong X (the new frontier node) claimed consistently (MID, worker 3 IO, D\'s F\'): worker 3 rejects', fx({wit: midSet('X', bad), io: (IO) => [IO[0], IO[1], swapNode(IO[2], Buffer.concat([Buffer.of(OP_E), plan.mid.X, Buffer.of(1), plan.mid.X]), Buffer.concat([Buffer.of(OP_E), bad, Buffer.of(1), bad])), IO[3], IO[4], IO[5]],
@@ -224,9 +224,9 @@ rej('deposit', 'D token moved to output 1, output 0 plain', dep({t: {tx: (t) => 
     const dd = save.d.clone(); const t2 = depositTx(pool, {d: dd, dUtxo: S.dUtxo, C: C0, fund: nextOp(2_000_000n)});
     t2.transaction.inputs.splice(1, 0, {outpointTransactionHash: S.wUtxo.txid, outpointIndex: 0, sequenceNumber: 0, unlockingBytecode: pushes([pool.Wredeem])});
     t2.sourceOutputs.splice(1, 0, {lockingBytecode: pool.Wlocking, valueSatoshis: S.wUtxo.value, token: tokenOf(pool.CAT, S.w.commitment())});
-    t2.transaction.outputs.splice(1, 0, {lockingBytecode: pool.Wlocking, valueSatoshis: S.wUtxo.value + 16n * pool.D, token: tokenOf(pool.CAT, S.w.commitment())});
-    t2.transaction.outputs[2] = {...t2.transaction.outputs[2], valueSatoshis: t2.transaction.outputs[2].valueSatoshis - 16n * pool.D};
-    t2.sourceOutputs[2] = {...t2.sourceOutputs[2], valueSatoshis: t2.sourceOutputs[2].valueSatoshis + 16n * pool.D};
+    t2.transaction.outputs.splice(1, 0, {lockingBytecode: pool.Wlocking, valueSatoshis: S.wUtxo.value + BigInt(BATCH) * pool.D, token: tokenOf(pool.CAT, S.w.commitment())});
+    t2.transaction.outputs[2] = {...t2.transaction.outputs[2], valueSatoshis: t2.transaction.outputs[2].valueSatoshis - BigInt(BATCH) * pool.D};
+    t2.sourceOutputs[2] = {...t2.sourceOutputs[2], valueSatoshis: t2.sourceOutputs[2].valueSatoshis + BigInt(BATCH) * pool.D};
     rej('wbranch', 'W\'s flush branch with D running its deposit branch (D at 0, W at 1): W rejects', t2, {rejecter: 1, others: 'accept'}); }
   // a fake D (another category, prefix 0x44, a P2S OP_1 locking) at input 0 with W's flush branch
   { const FAKE = sha256(Buffer.from('another category'));
@@ -243,19 +243,19 @@ rej('deposit', 'D token moved to output 1, output 0 plain', dep({t: {tx: (t) => 
   // S.d keeps its 16 queued deposits: the wrap phase flushes them first
 }
 
-// premature flush: 15 queued leaves
+// premature flush: BATCH-1 queued leaves
 {
   const d15 = S.d.clone();
   // S.d holds 16 queued; drop the last one by rebuilding from its pending leaves
   const base = new DState(); base.count = S.d.count; base.F = [...S.d.F]; base.leaves = [...S.d.leaves];
-  let dd = base; for (const c of S.d.pending.slice(0, 15)) dd = dd.deposit(c);
+  let dd = base; for (const c of S.d.pending.slice(0, BATCH - 1)) dd = dd.deposit(c);
   const extra = lanes5(noteN(200000).leaf);
-  const dPlus = dd.clone(); dPlus.pending = [...dd.pending, extra];   // a 16th leaf that was never deposited
+  const dPlus = dd.clone(); dPlus.pending = [...dd.pending, extra];   // a BATCHth leaf that was never deposited
   const p = flushPlan(dPlus, S.w);
   const t = flushTx(pool, {d: dd, w: S.w, dUtxo: S.dUtxo, wUtxo: S.wUtxo, plan: p});
-  rej('premature', 'flush with 15 queued deposits plus a 16th leaf never deposited', t, {rejecter: 0});
-  const t2 = flushTx(pool, {d: dd, w: S.w, dUtxo: S.dUtxo, wUtxo: S.wUtxo, plan: p, t: {wit: (w) => ({...w, LV: w.LV.subarray(0, 15 * 40)})}});
-  rej('premature', 'flush with the 15 queued leaves only (LV of 600 B)', t2, {rejecter: 0});
+  rej('premature', `flush with ${BATCH - 1} queued deposits plus a ${BATCH}th leaf never deposited`, t, {rejecter: 0});
+  const t2 = flushTx(pool, {d: dd, w: S.w, dUtxo: S.dUtxo, wUtxo: S.wUtxo, plan: p, t: {wit: (w) => ({...w, LV: w.LV.subarray(0, (BATCH - 1) * 40)})}});
+  rej('premature', `flush with the ${BATCH - 1} queued leaves only (LV of ${(BATCH - 1) * 40} B)`, t2, {rejecter: 0});
   void d15;
 }
 
@@ -263,7 +263,12 @@ rej('deposit', 'D token moved to output 1, output 0 plain', dep({t: {tx: (t) => 
 {
   const flushedAt = {};
   flushedAt[0] = S.roots[0];
-  const aNote = S.notes[5], bNote = S.notes[9], cNote = S.notes[11];   // flush 0 notes, not yet withdrawn
+  // flush-0 notes, not yet withdrawn — per k (the seq's flush-0 withdrawal takes note BATCH*0+3,
+  // so the wrap triple must avoid it and stay distinct): k=4 keeps the recorded [5,9,11]; k=3's
+  // mod-BATCH map hits the seq's note 3 (11%8) so the table gives distinct free notes instead.
+  const WRAP_NOTES = { 4: [5, 9, 11], 3: [5, 1, 4], 2: [1, 2, 0] };
+  const [ai, bi, ci] = WRAP_NOTES[K_LOG];
+  const aNote = S.notes[ai], bNote = S.notes[bi], cNote = S.notes[ci];
   // S.d already holds 16 queued deposits (from the full-queue case); flush them
   flush();
   while (S.flushes < NFLUSH) {
@@ -294,16 +299,16 @@ rej('deposit', 'D token moved to output 1, output 0 plain', dep({t: {tx: (t) => 
   // the offline tree over every leaf, against the last root
   const off = lanes5(treeRoot(tree(S.notes.map((x) => x.leaf))));
   res.wrap.flushes = S.flushes; res.wrap.deposits = S.notes.length; res.wrap.lastRootEqualsOffline = off.equals(S.roots[S.roots.length - 1]);
-  res.wrap.allRootsEqualOffline = S.roots.every((r, f) => lanes5(treeRoot(tree(S.notes.slice(0, 16 * (f + 1)).map((x) => x.leaf)))).equals(r));
+  res.wrap.allRootsEqualOffline = S.roots.every((r, f) => lanes5(treeRoot(tree(S.notes.slice(0, BATCH * (f + 1)).map((x) => x.leaf)))).equals(r));
   log(`wrap: ${S.flushes} flushes, ${S.notes.length} deposits; every root = offline tree: ${res.wrap.allRootsEqualOffline}`);
   if (!res.wrap.allRootsEqualOffline) res.fail.push({family: 'wrap', name: 'roots vs offline tree'});
 }
 
 // ================================================================ edge: synthetic D states
 {
-  const leaves = Array.from({length: 16}, (_, i) => lanes5(noteN(300000 + i).leaf));
-  const fr = (n) => Array.from({length: 26}, (_, i) => (((n >> (i + 4)) & 1) ? lanes5(noteN(400000 + i).leaf) : Z40));
-  const dU = {...S.dUtxo, value: 100_000n + 16n * (pool.D + pool.FEE)};
+  const leaves = Array.from({length: BATCH}, (_, i) => lanes5(noteN(300000 + i).leaf));
+  const fr = (n) => Array.from({length: NLEVEL}, (_, i) => (((n >> (i + K_LOG)) & 1) ? lanes5(noteN(400000 + i).leaf) : Z40));
+  const dU = {...S.dUtxo, value: 100_000n + BigInt(BATCH) * (pool.D + pool.FEE)};
   const synth = (count) => { let d = new DState(); d.count = count; d.F = fr(count); for (const c of leaves) d = d.deposit(c); return d; };
   const run = (name, count, expect) => {
     const d = synth(count);
@@ -315,12 +320,12 @@ rej('deposit', 'D token moved to output 1, output 0 plain', dep({t: {tx: (t) => 
       return t;
     }
     // count = 2^30: flushPlan still computes, the script refuses the count
-    const d2 = synth(count - 16); const p = flushPlan(d2, S.w);
+    const d2 = synth(count - BATCH); const p = flushPlan(d2, S.w);
     const t = flushTx(pool, {d, w: S.w, dUtxo: dU, wUtxo: S.wUtxo, plan: p, t: {wit: (w) => ({...w, count, FR: d.FR()})}});
     return rej('edge', `${name} (count ${count})`, t, {rejecter: 0});
   };
-  run('l0 = 29: bits 4..28 of count set', 2 ** 29 - 16, 'accept');
-  run('count = 2^30 - 16: no zero bit, the tree becomes full (F\' all Z40)', MAX_COUNT, 'accept');
+  run(`l0 = 29: bits ${K_LOG}..28 of count set`, 2 ** 29 - BATCH, 'accept');
+  run(`count = 2^30 - ${BATCH}: no zero bit, the tree becomes full (F' all Z40)`, MAX_COUNT, 'accept');
   run('count = 2^30: the tree is full', 2 ** 30, 'reject');
   run('count = 0 (an empty tree)', 0, 'accept');
   // a queued leaf with a lane = p (only possible if a deposit had skipped the check): worker 1 rejects

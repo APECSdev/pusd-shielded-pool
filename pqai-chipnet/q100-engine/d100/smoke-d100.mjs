@@ -1,9 +1,10 @@
-// the dcov100/dpool100 smoke: build the pool, one deposit, 16 deposits + a flush; the root vs the offline tree
+// the dcov100/dpool100 smoke: build the pool, one deposit, BATCH deposits + a flush; the root vs the offline tree
 import {makePoolD, DState, WState, depositTx, flushTx, flushPlan, runTx, noteOf, noteLanes, withdrawTx100, WORKER_VALUE} from './dpool100.mjs';
 import {lanes5} from '../r100/p12gl.mjs';
 import {sha256, Z40, keyOf, ringPath} from '../w/smt.mjs';
 import {tree, treeRoot, TREE_DEPTH} from '../r100/genesis100.mjs';
 import {pushes} from '../p2/vm.mjs';
+import {BATCH} from './dcov100.mjs';
 
 const CAT = sha256(Buffer.from('pq-pool/S4 Q100 pool category (test genesis outpoint)'));
 const pool = makePoolD({CAT});
@@ -26,7 +27,7 @@ const notes = [];
   notes.push({...noteN(0), index: 0});
 }
 // 15 more + the flush
-for (let i = 1; i < 16; i++) {
+for (let i = 1; i < BATCH; i++) {
   const n = noteN(i);
   const tx = depositTx(pool, {d, dUtxo, C: lanes5(n.leaf), fund: {txid: sha256(Buffer.from('f' + i)), vout: 0, value: 2_000_000n}});
   const r = runTx(tx, 'bchStd', {roles: ['D-deposit', null], pool});

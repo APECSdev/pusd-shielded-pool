@@ -16,7 +16,7 @@ import {Z, Z40, sha256, ringRoot, ringPath, encodeW, SMT, keyOf} from '../w/smt.
 import {buildW} from '../w/wcov.mjs';
 import {tokenOf} from '../w/wtx.mjs';
 import {TREE_DEPTH, ZH} from '../r100/genesis100.mjs';
-import {buildD, codeSet, Q0, ZHB, BATCH, K_LOG, NLEVEL, PATH_LO, CUTS, OP_L, OP_C, OP_S, OP_E, W1_TEMPLATE, W2_TEMPLATE, D_DEFAULT, FEE_DEFAULT, MAX_COUNT} from './dcov100.mjs';
+import {buildD, codeSet, Q0, ZHB, BATCH, K_LOG, NLEVEL, PATH_LO, CUTS, OP_L, OP_C, OP_S, OP_E, W1_TEMPLATE, W2_TEMPLATE, A_NAME, B_NAME, X_NAME, H0_NAME, H1_NAME, H2_NAME, MID_NAMES, D_DEFAULT, FEE_DEFAULT, MAX_COUNT} from './dcov100.mjs';
 
 export const compress = (a, b) => compress5(a, b);
 export const lanesOf = (b) => [0, 1, 2, 3, 4].map((i) => Buffer.from(b).readBigUInt64LE(8 * i));
@@ -63,10 +63,13 @@ export class WState {
 
 // ---------------------------------------------------------------- the flush (reference + witnesses)
 // IO of one path level l (bit = bit l of count; l0: the lowest zero bit at or above 4)
-const levelIO = (l, bit, isl0, X, Fl) => Buffer.concat([
-  isl0 ? Buffer.concat([Buffer.of(OP_E), X, Buffer.of(OP_L), X]) : Buffer.alloc(0),
-  bit ? Buffer.concat([Buffer.of(OP_L), Fl, Buffer.of(OP_S, OP_C)]) : Buffer.concat([Buffer.of(OP_L), ZHB[l], Buffer.of(OP_C)]),
-]);
+const levelIO = (l, bit, isl0, X, Fl) => {
+  if (X === undefined || Fl === undefined || ZHB[l] === undefined) throw new Error('levelIO undefined: l=' + l + ' X=' + typeof X + ' Fl=' + typeof Fl + ' ZHB[l]=' + typeof ZHB[l] + ' (ZHB len ' + ZHB.length + ')');
+  return Buffer.concat([
+    isl0 ? Buffer.concat([Buffer.of(OP_E), X, Buffer.of(OP_L), X]) : Buffer.alloc(0),
+    bit ? Buffer.concat([Buffer.of(OP_L), Fl, Buffer.of(OP_S, OP_C)]) : Buffer.concat([Buffer.of(OP_L), ZHB[l], Buffer.of(OP_C)]),
+  ]);
+};
 const tmplIO = (tokens, leaves, mid) => Buffer.concat(tokens.map((t) => {
   if (t === 'C') return Buffer.of(OP_C);
   if (t.startsWith('E:') || t.startsWith('L:')) return Buffer.concat([Buffer.of(t[0] === 'E' ? OP_E : OP_L), mid[t.slice(2)]]);
@@ -78,16 +81,16 @@ export function flushPlan(d, w) {
   if (d.pending.length !== BATCH) throw new Error(`flush needs ${BATCH} queued leaves, have ${d.pending.length}`);
   const c = d.pending.map(lanesOf);
   const T = (xs) => (xs.length === 1 ? xs[0] : compress(T(xs.slice(0, xs.length / 2)), T(xs.slice(xs.length / 2))));
-  const A8 = T(c.slice(0, 8)), B4 = T(c.slice(8, 12)), C4 = T(c.slice(12, 16));
-  const B8 = compress(B4, C4), X16 = compress(A8, B8);
-  if (X16.some((x, i) => x !== T(c)[i])) throw new Error('subtree');
-  const Fn = [...d.F]; let node = X16, X = Z40, found = false; const H = {};
+  const A = T(c.slice(0, BATCH / 2)), B = T(c.slice(BATCH / 2));
+  const XB = compress(A, B);
+  if (XB.some((x, i) => x !== T(c)[i])) throw new Error('subtree');
+  const Fn = [...d.F]; let node = XB, X = Z40, found = false; const H = {};
   const io = {4: [], 5: [], 6: [], 7: []};   // the path workers' IOs, keyed by tx input (w3=4, w4=5, w5=6, w6=7)
   let wk = 4;
   for (let l = PATH_LO; l < TREE_DEPTH; l++) {
-    if (l === CUTS[0]) { H.H10 = node; wk = 5; }
-    if (l === CUTS[1]) { H.H17 = node; wk = 6; }
-    if (l === CUTS[2]) { H.H24 = node; wk = 7; }
+    if (l === CUTS[0]) { H[H0_NAME] = node; wk = 5; }
+    if (l === CUTS[1]) { H[H1_NAME] = node; wk = 6; }
+    if (l === CUTS[2]) { H[H2_NAME] = node; wk = 7; }
     const bit = (d.count >> l) & 1, isl0 = !found && !bit;
     const nb = lanes5(node);
     if (isl0) { X = nb; Fn[l - PATH_LO] = nb; found = true; } else if (!found && bit) Fn[l - PATH_LO] = Z40;
@@ -95,18 +98,18 @@ export function flushPlan(d, w) {
     node = bit ? compress(lanesOf(d.F[l - PATH_LO]), node) : compress(node, ZH[l]);   // ZH = the lane arrays (ZHB is the byte form)
   }
   const ROOT = node;
-  const mid = {A8: lanes5(A8), B8: lanes5(B8), H10: lanes5(H.H10), H17: lanes5(H.H17), H24: lanes5(H.H24), ROOT: lanes5(ROOT), X};
+  const mid = {[A_NAME]: lanes5(A), [B_NAME]: lanes5(B), [H0_NAME]: lanes5(H[H0_NAME]), [H1_NAME]: lanes5(H[H1_NAME]), [H2_NAME]: lanes5(H[H2_NAME]), ROOT: lanes5(ROOT), X};
   const IO = [
     tmplIO(W1_TEMPLATE, d.pending, mid),
     tmplIO(W2_TEMPLATE, d.pending, mid),
-    Buffer.concat([Buffer.of(OP_L), mid.A8, Buffer.of(OP_L), mid.B8, Buffer.of(OP_C), ...io[4], Buffer.of(OP_E), mid.H10]),
-    Buffer.concat([Buffer.of(OP_L), mid.H10, ...io[5], Buffer.of(OP_E), mid.H17]),
-    Buffer.concat([Buffer.of(OP_L), mid.H17, ...io[6], Buffer.of(OP_E), mid.H24]),
-    Buffer.concat([Buffer.of(OP_L), mid.H24, ...io[7], Buffer.of(OP_E), mid.ROOT]),
+    Buffer.concat([Buffer.of(OP_L), mid[A_NAME], Buffer.of(OP_L), mid[B_NAME], Buffer.of(OP_C), ...io[4], Buffer.of(OP_E), mid[H0_NAME]]),
+    Buffer.concat([Buffer.of(OP_L), mid[H0_NAME], ...io[5], Buffer.of(OP_E), mid[H1_NAME]]),
+    Buffer.concat([Buffer.of(OP_L), mid[H1_NAME], ...io[6], Buffer.of(OP_E), mid[H2_NAME]]),
+    Buffer.concat([Buffer.of(OP_L), mid[H2_NAME], ...io[7], Buffer.of(OP_E), mid.ROOT]),
   ];
   const slot = w.epoch % 16;
   const RING = Buffer.concat([w.slots[slot], ringPath(w.slots, slot)]);
-  const MID = Buffer.concat([mid.A8, mid.B8, mid.H10, mid.H17, mid.H24, mid.ROOT, mid.X]);
+  const MID = Buffer.concat(MID_NAMES.map((n) => mid[n]));
   const d2 = new DState(); d2.count = d.count + BATCH; d2.F = Fn; d2.leaves = [...d.leaves, ...d.pending];
   const w2 = w.clone(); w2.slots[slot] = mid.ROOT; w2.epoch = w.epoch + 1;
   return {ROOT, rootBytes: mid.ROOT, mid, IO, slot, d2, w2, wit: {LV: Buffer.concat(d.pending), FR: d.FR(), count: d.count, MID, RING}};
@@ -137,6 +140,8 @@ export function makePoolD({CAT, R = stubR100(), nIn = 2, wIdx = 1, D = D_DEFAULT
 // what 8 compressions need). Sizes: all six workers at 10,000 (7/8/7/7/6/6 compressions).
 export const WORKER_SIZES = [10_000, 10_000, 10_000, 10_000, 10_000, 10_000];
 export function workerUnlocking(pool, io, size = 10_000) {
+  // the io push is the MINIMAL encoding (encodeDataPush) — the covenant's finish() builds the matching
+  // minimal header at runtime (0x4c under 256 B, 0x4d above; at k=4 every io > 255 B so both are 0x4d).
   if (!size) return pushes([io, new Uint8Array(0), pool.wblob]);
   let pad = Math.max(1, size - io.length - pool.wblob.length - 8), u;
   for (let i = 0; i < 8; i++) { u = pushes([io, new Uint8Array(pad).fill(0x55), pool.wblob]); if (u.length === size) break; pad += size - u.length; }

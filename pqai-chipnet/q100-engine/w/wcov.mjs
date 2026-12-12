@@ -69,7 +69,11 @@ export function smtCode() {
 export const DEFAULT_TAIL = [['ROOT', 32], ['NF', 32], ['CTXW', 32]];
 export const D_DEFAULT = 1_000_000n;   // DESIGN-T9 maintainer decision 7: D = 0.01 BCH
 
-export const FEE_DEFAULT = 10_000n, BATCH = 16;   // Track 9 S4: flush fee f per deposit (regtest), 2^k = 16
+// k parameterization (the tier fleet's k=2): the flush value-dispatch moves 2^k x (D + f) out of D and
+// 2^k x D into W — k=4 (BATCH 16) is the deployed default, byte-identical when PQAI_K_LOG is unset.
+const K_ENV_W = +(process.env.PQAI_K_LOG ?? 4);
+if (![2, 3, 4].includes(K_ENV_W)) throw new Error('PQAI_K_LOG must be 2, 3 or 4');
+export const FEE_DEFAULT = 10_000n, BATCH = 2 ** K_ENV_W;   // Track 9 S4: flush fee f per deposit (regtest), 2^k
 
 // Track 9 S4: the flush branch (W's unlocking is the redeem only, DEPTH 0). W is input 1 of a flush; input 0 must be
 // the real D (category CAT || 0x01, commitment prefix 0x44) and output 0's value must be D's value - 16 (D + f),

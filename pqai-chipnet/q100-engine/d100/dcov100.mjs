@@ -54,11 +54,20 @@ import {ZH} from '../r100/genesis100.mjs';
 import {sha256} from '../w/smt.mjs';
 import {lanes5} from '../r100/p12gl.mjs';
 
-export const K_LOG = 4, BATCH = 16, TREE_DEPTH = 30;
-export const PATH_LO = K_LOG, NLEVEL = TREE_DEPTH - K_LOG;            // path levels 4..29 (26)
-export const D_DEFAULT = 1_000_000n, FEE_DEFAULT = 10_000n;          // D = 0.01 BCH (maintainer decision 7); f: regtest
-export const MAX_COUNT = 2 ** 30 - 16;
-export const CUTS = [10, 17, 24];                                     // the first path level of workers 4, 5 and 6
+// K parameterization (the tier fleet's k=2 — the gen-2 design §3): the flush chunk = 2^k deposits.
+// k=4 (BATCH 16) is the deployed default — byte-identical when PQAI_K_LOG is unset.
+const K_ENV = +(process.env.PQAI_K_LOG ?? 4);
+if (![2, 3, 4].includes(K_ENV)) throw new Error('PQAI_K_LOG must be 2, 3 or 4');
+export const K_LOG = K_ENV, BATCH = 2 ** K_ENV, TREE_DEPTH = 30;
+export const PATH_LO = K_LOG, NLEVEL = TREE_DEPTH - K_LOG;            // path levels k..29 (30-k)
+export const D_DEFAULT = 1_000_000n, FEE_DEFAULT = 10_000n;            // D = 0.01 BCH (maintainer decision 7); f: regtest
+export const MAX_COUNT = 2 ** 30 - BATCH;
+// the first path level of workers 4, 5 and 6 — measured per k: k=4 = [10,17,24] (6/7/7/6 split).
+// k=2 needs 28 levels over the same six workers: the measured re-cut [8,15,22] = w3 6 (its k=4 shape —
+// the [9,16,23] 7/7/7/7 blew w3's budget at 89.3%+1level), w4 7, w5 7, w6 8 (76.4% at k=4, the lightest
+// — the [8,15,23] variant put the 8-level segment on w5 and blew it instead).
+const CUTS_TABLE = { 4: [10, 17, 24], 3: [9, 16, 23], 2: [8, 15, 22] };
+export const CUTS = CUTS_TABLE[K_LOG];
 export const WORKER_INPUT0 = 2, NWORKER = 6;
 export const OP_L = 1, OP_C = 2, OP_S = 3, OP_E = 4;
 const B0 = Uint8Array.of(0);
@@ -99,6 +108,7 @@ export const workerLocking = (blob) => asm('DEPTH', 3, 'NUMEQUALVERIFY', 'DUP', 
 // ---------------------------------------------------------------- flush coordinator
 // one path level: [.. io Fp X found c FRr ZHr] -> same names, updated
 const REGION = ['io', 'Fp', 'X', 'found', 'c', 'FRr', 'ZHr'];
+export function levelFnBytes() { return levelFn(); }
 function levelFn() {
   const s = new Stk(REGION);
   s.roll('ZHr'); s.raw([40, 'SPLIT', 'SWAP'], 1, ['ZHr', 'zh']);
@@ -125,9 +135,17 @@ function levelFn() {
 }
 
 // the expected IO templates of the subtree workers (L i = leaf i, 'A8'/'B8' = MID items)
-export const W1_TEMPLATE = ['L0', 'L1', 'C', 'L2', 'L3', 'C', 'C', 'L4', 'L5', 'C', 'L6', 'L7', 'C', 'C', 'C', 'E:A8'];
-export const W2_TEMPLATE = ['L8', 'L9', 'C', 'L10', 'L11', 'C', 'C', 'L12', 'L13', 'C', 'L14', 'L15', 'C', 'C', 'C', 'E:B8'];
-export const W3_TEMPLATE = ['L:A8', 'L:B8', 'C'];   // X16 = compress(A8, B8), then the path walk
+// the batch-subtree templates, BUILT per k (the k=4 forms were the recorded constants):
+//   k=4: W1 = the 8-leaf tree -> A8; W2 = the 8-leaf tree -> B8; W3 = compress(A8, B8) -> X16
+//   k=2: W1 = the 2-leaf tree -> A2; W2 = the 2-leaf tree -> B2; W3 = compress(A2, B2) -> X4
+// the mid names are level/batch-derived so every layer (covenant, builder, tests) agrees:
+export const A_NAME = 'A' + BATCH / 2, B_NAME = 'B' + BATCH / 2, X_NAME = 'X' + BATCH;
+export const H0_NAME = 'H' + CUTS[0], H1_NAME = 'H' + CUTS[1], H2_NAME = 'H' + CUTS[2];
+export const MID_NAMES = [A_NAME, B_NAME, H0_NAME, H1_NAME, H2_NAME, 'ROOT', 'X'];
+const subTree = (lo, hi) => hi - lo === 2 ? ['L' + lo, 'L' + (lo + 1), 'C'] : [...subTree(lo, (lo + hi) / 2), ...subTree((lo + hi) / 2, hi), 'C'];
+export const W1_TEMPLATE = [...subTree(0, BATCH / 2), 'E:' + A_NAME];
+export const W2_TEMPLATE = [...subTree(BATCH / 2, BATCH), 'E:' + B_NAME];
+export const W3_TEMPLATE = ['L:' + A_NAME, 'L:' + B_NAME, 'C'];   // X = compress(A, B), then the path walk
 
 export function flushBlob({D = D_DEFAULT, FEE = FEE_DEFAULT, WORKER}) {
   const s = new Stk(['LV', 'FR', 'count', 'MID', 'RING', 'queue', 'dep']);
@@ -143,7 +161,7 @@ export function flushBlob({D = D_DEFAULT, FEE = FEE_DEFAULT, WORKER}) {
   s.pick('count'); s.raw([4, 'NUM2BIN'], 1, ['c4']); s.pick('FR'); s.raw(['SIZE', 40 * NLEVEL, 'NUMEQUALVERIFY', 'CAT', 'SHA256'], 2, ['dh']);
   s.roll('dep'); s.raw(['EQUALVERIFY'], 2);
   // MID
-  s.roll('MID'); s.raw(['SIZE', 280, 'NUMEQUALVERIFY', 40, 'SPLIT', 40, 'SPLIT', 40, 'SPLIT', 40, 'SPLIT', 40, 'SPLIT', 40, 'SPLIT'], 1, ['A8', 'B8', 'H10', 'H17', 'H24', 'ROOT', 'X']);
+  s.roll('MID'); s.raw(['SIZE', 280, 'NUMEQUALVERIFY', 40, 'SPLIT', 40, 'SPLIT', 40, 'SPLIT', 40, 'SPLIT', 40, 'SPLIT', 40, 'SPLIT'], 1, MID_NAMES);
   // W at input 1 (the real W: D's category, prefix 0x57)
   s.emit(1, 'UTXOTOKENCATEGORY', 'INPUTINDEX', 'UTXOTOKENCATEGORY', 'EQUALVERIFY');
   s.raw([1, 'UTXOTOKENCOMMITMENT', 'SIZE', 69, 'NUMEQUALVERIFY', 1, 'SPLIT', 'SWAP', Uint8Array.of(0x57), 'EQUALVERIFY', 32, 'SPLIT', 32, 'SPLIT', 'BIN2NUM'], 0, ['nfRoot', 'hist', 'epoch']);
@@ -184,13 +202,19 @@ export function flushBlob({D = D_DEFAULT, FEE = FEE_DEFAULT, WORKER}) {
   const finish = (input) => {
     flushPend();
     s.roll('io');
-    s.raw(['SIZE', 2, 'NUM2BIN', Uint8Array.of(0x4d), 'SWAP', 'CAT', 'SWAP', 'CAT', 'DUP', 'SIZE', 'NIP', input, 'INPUTBYTECODE', 'SWAP', 'SPLIT', 'DROP', 'EQUALVERIFY'], 1);
+    // the io's push header, MINIMAL like the worker's unlocking (the standardness rule): < 256 B ->
+    // [0x4c, len1]; else [0x4d, lo, hi]. At k=4 every io > 255 B so the runtime takes the 0x4d path
+    // (the previously hardcoded form); at k=2 the W1/W2 IOs are 124 B and take the 0x4c path.
+    s.raw(['SIZE', 'DUP', 256, 'LESSTHAN', 'IF',
+      2, 'NUM2BIN', 1, 'SPLIT', 'DROP', Uint8Array.of(0x4c), 'SWAP', 'CAT', 'SWAP', 'CAT',
+      'ELSE', 2, 'NUM2BIN', Uint8Array.of(0x4d), 'SWAP', 'CAT', 'SWAP', 'CAT', 'ENDIF',
+      'DUP', 'SIZE', 'NIP', input, 'INPUTBYTECODE', 'SWAP', 'SPLIT', 'DROP', 'EQUALVERIFY'], 1);
     s.emit(input, 'UTXOBYTECODE', Uint8Array.from(WORKER), 'EQUALVERIFY');
   };
-  // worker 1: the tree of leaves 0-7, exporting A8
-  s.raw([0], 0, ['io']); tmpl(W1_TEMPLATE, new Set(['A8'])); finish(WORKER_INPUT0);
-  // worker 2: B4, C4, (B4,C4) -> B8, exporting B8
-  s.raw([0], 0, ['io']); tmpl(W2_TEMPLATE, new Set(['B8'])); finish(WORKER_INPUT0 + 1);
+  // worker 1: the first half of the batch tree, exporting A
+  s.raw([0], 0, ['io']); tmpl(W1_TEMPLATE, new Set([A_NAME])); finish(WORKER_INPUT0);
+  // worker 2: the second half of the batch tree, exporting B
+  s.raw([0], 0, ['io']); tmpl(W2_TEMPLATE, new Set([B_NAME])); finish(WORKER_INPUT0 + 1);
   // the path walk: workers 3-6 over levels 4..29
   s.raw([0], 0, ['Fp']); s.raw([0], 0, ['found']);
   s.pick('count'); s.raw([K_LOG, 'RSHIFTNUM'], 1, ['c']);
@@ -202,17 +226,17 @@ export function flushBlob({D = D_DEFAULT, FEE = FEE_DEFAULT, WORKER}) {
   // them and the built IO would disagree with the honest IO's op order).
   s.raw([0], 0, ['io']); tmpl(W3_TEMPLATE, new Set()); flushPend();
   levels(CUTS[0] - PATH_LO);
-  pend.push(OP_E); item('H10', true); finish(WORKER_INPUT0 + 2);
-  // worker 4: L:H10; levels 10-16, exporting H17
-  s.raw([0], 0, ['io']); pend.push(OP_L); item('H10', false);
+  pend.push(OP_E); item(H0_NAME, true); finish(WORKER_INPUT0 + 2);
+  // worker 4: L:H0; the first mid path segment, exporting H1
+  s.raw([0], 0, ['io']); pend.push(OP_L); item(H0_NAME, false);
   levels(CUTS[1] - CUTS[0]);
-  pend.push(OP_E); item('H17', true); finish(WORKER_INPUT0 + 3);
-  // worker 5: L:H17; levels 17-23, exporting H24
-  s.raw([0], 0, ['io']); pend.push(OP_L); item('H17', false);
+  pend.push(OP_E); item(H1_NAME, true); finish(WORKER_INPUT0 + 3);
+  // worker 5: L:H1; the second mid path segment, exporting H2
+  s.raw([0], 0, ['io']); pend.push(OP_L); item(H1_NAME, false);
   levels(CUTS[2] - CUTS[1]);
-  pend.push(OP_E); item('H24', true); finish(WORKER_INPUT0 + 4);
-  // worker 6: L:H24; levels 24-29, exporting ROOT
-  s.raw([0], 0, ['io']); pend.push(OP_L); item('H24', false);
+  pend.push(OP_E); item(H2_NAME, true); finish(WORKER_INPUT0 + 4);
+  // worker 6: L:H2; the last path levels, exporting ROOT
+  s.raw([0], 0, ['io']); pend.push(OP_L); item(H2_NAME, false);
   levels(TREE_DEPTH - CUTS[2]);
   pend.push(OP_E); item('ROOT', false); finish(WORKER_INPUT0 + 5);
   // D' commitment and value

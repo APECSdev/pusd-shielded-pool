@@ -107,9 +107,10 @@ permanent lock of the OLD M1-N anchor design AT MAINNET SCALE (2·D per pool × 
 tiers = 33.32B sats = 333.2 BCH ≈ $83k at $250/BCH) — never spent, never incurred; the
 covenant-source audit found no genesis floor exists, the float-anchor ruling (live on all seven
 chipnet pools) removed it, and the whole fleet's genesis capital is now ~2.5M sats (~$0.56).
-**THE FUND-RAISE CONTEXT:** the mainnet launch fund covers the deposit/liquidity capital pushed
-through the pools (recoverable via withdrawals; net cost = the fees) + the operational runway —
-NOT pool anchors.
+**THE FUND-RAISE = ANOTHER TEAM'S LANE (not built, not ours — corrected per the owner
+2026-12-13):** our deliverable to that team is the honest cost picture only — the genesis capital
+(~$0.56, no fund-raise dollar needed for anchors), the recoverable deposit/liquidity capital
+(net cost = the fees), and the operational runway.
 
 ## THE TIER FLEET — LIVE ON CHIPNET (2026-12-12, the owner's GO; seven pools, all confirmed)
 

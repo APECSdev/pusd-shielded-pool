@@ -56,8 +56,16 @@ state before broadcast.
 
 ## Chipnet deltas from the S4 regtest fixtures (all driver-side, zero reference-source edits)
 
-- **D = 100,000 sats** (regtest 1,000,000). The withdrawal fee floor forces the denomination: the payout
-  is D − PHI and tx fees must clear ~133 KB at ≥ 1 sat/B.
+> **HISTORICAL — the t-8/2026-12-10 rehearsal's parameter set.** The CURRENT driver parameter set is the
+> SELF-FUNDING shape (the owner's orders 2026-12-12): D = 1,000,000 (the covenant default — PHI must fit
+> beneath D), PHI = 210,000 flat/note (the measured real chain cost: the N=1 chain ≈ 203k sats, the m1n2
+> chain ≈ 400k), the proven change output returning the PHI release, k=3 (PQAI_K_LOG), f = 10,000,
+> KEEPER_FEE = 70,000. See `q100-engine/chipnet100/README.md` (the fee model) and the gen-2 design §3.
+
+- **D = 100,000 sats** (regtest 1,000,000; the t-8 demo denomination — under-sized for self-funding, which
+  is exactly why the rehearsals ran a subsidized placeholder PHI and the correction is documented). The
+  withdrawal fee floor forces the denomination: the payout is D − PHI and tx fees must clear the chain
+  at ≥ 1 sat/B.
 - **HEAD_CARRIER = 90,000** (fixture 200,000; R checks no values) and **PHI = 35,000** (fixture 50,000):
   empirical sizes are tx0 = 91,229 B (11 inputs) and tx1 = 41,673 B (6 inputs) ⇒ tx0 fee 100,000
   (1.10 sat/B), tx1 fee 48,000 (1.15 sat/B), payout 65,000 sats.

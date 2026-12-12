@@ -66,7 +66,8 @@ State: `pqai100-chipnet-state.json` (mode 600 — it carries the 32 notes' nk/r 
 Prover: `prover/target/release/pq-pool-prover pair --case m1q100@LEAF@0@CTX@WIT --set Q128 --seed K --out F`
 (the 158-lane witness: nk[4] r[4] + 30 siblings × 5 lanes).
 
-**M1-N STATUS (the driver DONE — pusd `ebd69b0`; the FULL DRY LIFECYCLE GREEN; the real rehearsal pending the chipnet electrum recovery)**: the prover cases `m1n<N>@LEAF0,LEAF1,…@0@CTX@WIT`
+**M1-N STATUS (2026-12-11/12: BUILT, GATED, DRY-GREEN, AND LIVE ON CHIPNET — the real m1n2
+rehearsal CONFIRMED end-to-end; pusd `ebd69b0` + this record)**: the prover cases `m1n<N>@LEAF0,LEAF1,…@0@CTX@WIT`
 (m1n2 106,746 B / m1n4 107,938 B, the mutation sweeps 100% caught, the λ re-check ≥ 100-bit holding),
 the engine fit (the m1n2/m1n4 grades + pair gates green: 344,203 / 358,692 / 360,147 / 366,246 B, the
 N=1 shapes byte-identical), the W N-insert covenant (the chained absence walks, the battery green), and
@@ -77,7 +78,24 @@ born at N=2** — the W covenant is N-baked at genesis (the deployed row-10 pool
 its 32 notes are the degenerate all-identical set per the deposits-index bug below): `setup → genesis
 --n 2 → deposits → flush → withdraw --notes 0,1 --root 0` on a fresh `--state` file. Blocked at the
 last session's end on a chipnet-wide electrum outage (ninja + imaginary both accept TCP, answer nothing;
-the watcher at /tmp/el-watch.sh probes every 3 min). Dry-run first per the standing discipline.
+the watcher at /tmp/el-watch.sh probes every 3 min). Dry-run first per the standing discipline. **THE REAL REHEARSAL (all CONFIRMED, merkle-verified)**:
+a FRESH N=2 pool — thread `cfe4c6b2e41351dd17beed11d21ca8d2502b79a11d7c3ca6e477f1ca7d2c7346`, pool
+`c99e08096817a7733223861564871eb9beca67050bfd5367171f8e794499a480`; genesis (D + the N=2 W born at
+2×D) `04f508869d5f7625c17dcf2b2ab8242adb0593374dd305f4585664204c8ec47f` @370869; 16 DISTINCT
+deposits @370872 (the deposits-index bug fixed — every leaf distinct this time); the flush
+`41113e8a9c4676b4bea7e15c8d11f5241cf53fc8dd9a8dcc41b0e008b567d1ce` (66,577 B) @370874, root
+`a356e03a…` == the offline tree ✓; **THE 2-NOTE WITHDRAWAL — the first N=2 domain-separated
+post-quantum STARK withdrawal on a live network**: the m1n2 pair proved in 231 s, the 4-tx chain
+tx0 `e8003246700e3119dc883d36b58c41baff7774fd3f2d422adf7e7aceff6a3afd` (87,445 B) → tx1
+`40c899228338c4e3ef3c4bdb8303d5e942e17adc6a440f01be5f5314f30a7665` (87,200) → tx2
+`0e991696de83002a753a40026f2763611fc7b4b90d4edd97c431b67bf17ed9c4` (97,599) → tx3
+`d08892ab0666ffb60319cc449d7fe5be5a47175c4840f0dcb0c71f3014fb93b5` (86,480, the B-tail + the
+W N-insert) — 358,724 B over 4 txs + the 5,270-B fund `d331444c…`, CONFIRMED @370886/370887;
+**2 payouts of 65,000 sats executed publicly**; the W advanced to `d08892ab…:0` with BOTH
+nullifier keys recorded; the receipt chain NFT_1A → NFT_2B → NFT_3B — both proofs verified on
+chain. The state file: `pqai100-m1n2-chipnet-state.json` (mode 600, the 16 notes' nk/r lanes —
+NEVER committed). The m1n4 shape remains bench-proven (the engine + covenant gates green); a
+4-note rehearsal would take the same driver with `--n 4`.
 
 **THE DEPOSITS-INDEX BUG (found by this tranche's M1-N dry run, fixed in the same session)**: the
 deposits loop read `S.notes.length` for each note's derivation index, but the batch is pushed only

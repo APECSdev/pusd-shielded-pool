@@ -155,9 +155,20 @@ stand — but the anonymity set was degenerate, and the N=2 W correctly rejects 
 is exactly where the dry caught it); fix = `S.notes.length + j`. Driver landmines recorded: a stale dry
 state from pre-fix code carries the old plan's nIn/wIdx into the W's baked pins (rebuild the state fresh
 after any plan change); the broadcast labels kept a bare `ni` after the N-rewrite. The M1-N vectors:
-`vectors/Q100-M1N/` (m1n2/m1n4 pair-0 + the mutation reports). **REMAINING: the REAL chipnet rehearsal
-(blocked at session end on a chipnet-WIDE electrum outage — ninja + imaginary both accept TCP and answer
-nothing; the watcher is up; the driver is otherwise GO).** |
+`vectors/Q100-M1N/` (m1n2/m1n4 pair-0 + the mutation reports). **STEP 5 (the REAL rehearsal) DONE — LIVE ON CHIPNET (2026-12-12, all CONFIRMED
+merkle-verified)**: a FRESH N=2 pool (thread `cfe4c6b2…`, pool `c99e0809…`): genesis
+`04f508869d5f7625c17dcf2b2ab8242adb0593374dd305f4585664204c8ec47f` @370869 (the W born at 2×D),
+16 DISTINCT deposits @370872, the flush `41113e8a9c4676b4bea7e15c8d11f5241cf53fc8dd9a8dcc41b0e008b567d1ce`
+(66,577 B) @370874 with the root == the offline tree, then **THE 2-NOTE WITHDRAWAL — the first N=2
+domain-separated post-quantum STARK withdrawal on a live network**: the m1n2 pair proved in 231 s; the
+4-tx chain `e8003246…` (87,445 B) → `40c89922…` (87,200) → `0e991696…` (97,599) → `d08892ab…` (86,480,
+the B-tail + the W N-insert) = 358,724 B + the 5,270-B fund, CONFIRMED @370886/370887; **2 payouts of
+65,000 sats executed publicly**; the W advanced with BOTH nullifier keys; the receipt chain
+NFT_1A → NFT_2B → NFT_3B — both proofs verified on chain. **M1-N IS COMPLETE: built, gated, dry-green,
+and live.** The "electrum outage" that opened the session was OUR OWN PROBE BUG (plaintext probes at
+TLS ports answer nothing BY DESIGN + the recorded `'include_tokens'` STRING-param landmine hit again) —
+the electrum was never down; recorded as a standing landmine. The m1n4 shape stays bench-proven; a
+4-note rehearsal = the same driver with `--n 4`. |
 
 Steps 1–6 are prover-side (Rust, the VM build host); 7–8 are the engine/covenant side
 (JS); 9–10 the gates and the chain. The prover tranche is self-contained and gates

@@ -231,6 +231,16 @@ Next: the tier fleet (§3), then mainnet on the owner's GO. (The m1n4 shape stay
   queued. The covenant keeps the same books — the D covenant's commitment binds a hash of the
   whole queue and every flush re-derives it on chain — so the public count and the covenant's
   accounting can never disagree.
+
+**THE LIVE k=3 SELF-FUNDING REHEARSAL — CONFIRMED ON PUBLIC CHIPNET (2026-12-12, the owner's GO).**
+The full lifecycle at the production parameters (D 1,000,000 / PHI 210,000 / k=3 / the m1n2 pair):
+genesis @371674, 16 chained deposits, flush 0 + flush 1 (both 66,391 B, the roots byte-equal the
+offline tree), the 2-note pair withdrawal (the 4-tx chain @371687-371689) — **every size, fee, and
+output byte-exact the dry prediction**: fees 395,171 = 1.106 sat/B, the two 790,000 payouts, and
+the PROVEN CHANGE OUTPUT 379,299 returned to the withdrawer. The net withdrawer cost = the miner
+fees (~400k all-in) — covered by the prepaid PHI with margin, NO operator subsidy anywhere in the
+run. The public queue-scan reproduces the pool's books from the chain alone. The full txid ledger
+lives in the chipnet100 README; the build-spec row 14 is the stamp.
 - **THE SELF-FUNDING FEE MODEL (the owner's order 2026-12-12: "let's make the withdrawal
   self-funding too")** — every fee is prepaid by the users; no operator subsidy exists anywhere:
   - **The deposit leg**: the depositor pays D + f (f = the per-deposit flush share, 10,000 sats).

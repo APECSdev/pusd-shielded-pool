@@ -28,6 +28,29 @@ R (177 B, sha256 `594514d4…`) pins the three CODE parts + the thread/pool cate
 pool-specific BY DESIGN (gena100.mjs:331: "WCAT is the pool's genesis outpoint txid … no hash cycle").
 Dlocking `aa205a0f…`, Wlocking `aa203c67…`.
 
+## The self-funding fee model (the owner's order 2026-12-12)
+
+Every fee is prepaid by the users; **no operator subsidy exists anywhere in the design**:
+
+- **Deposit**: the depositor pays D + f (f = 10,000, the per-deposit flush share).
+- **Flush**: the covenant releases BATCH×f per flush — it pays the flush's own miner fee
+  (KEEPER_FEE = 70,000) and the surplus goes to a KEEPER OUTPUT at an address the
+  flush-runner chooses (flush tx output 2): a permissionless, PAID public duty, funded
+  entirely by the prepaid f's. At k=3: 80,000 released, 10,000 keeper surplus.
+- **Withdrawal**: PHI = 210,000 flat per note (the measured chain cost: the N=1 chain ≈ 203k
+  sats, the m1n2 chain ≈ 400k = 200k/note), at D = 1,000,000 (the covenant default — PHI must
+  fit beneath D; the old demo D = 100,000 could never self-fund, disclosed). The withdrawer's
+  own fund tx fronts tx0-2's fees and **tx3 returns the PHI release as a CHANGE OUTPUT proven
+  via the CTX** (the CTX binds outputs[1..] injectively — the change is part of the proven
+  statement). Net withdrawer cost = the chain's miner fees ≈ PHI×N. The first run sizes the
+  change from the estimate table; the state records the measured {n3, tx3} (S.sfEst) and the
+  next withdrawal self-corrects. Verified in the k=3 dry: tx3 fee 1.106 sat/B, the change
+  379,299 returned, the payouts 790,000×2 — all four pre-passes green.
+
+The parameters (D 1,000,000 / f 10,000 / PHI 210,000 / KEEPER_FEE 70,000 / POOL_ANCHOR
+2,150,000 / DEPOSIT_FUND 1,013,500) + the k (PQAI_K_LOG=3) are per-pool deployment parameters
+set at setup/genesis.
+
 ## The measured chipnet economics (D = 100,000 sats, the t-8 demo denomination)
 
 - deposit 763 B; flush 66,377 B over 8 covenant inputs (keeper fee 70,000 = 1.05 sat/B); the pair withdrawal

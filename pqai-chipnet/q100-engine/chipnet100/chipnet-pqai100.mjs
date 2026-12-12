@@ -43,20 +43,32 @@ import {
 } from '../d100/dpool100.mjs';
 import { lanes5 } from '../r100/p12gl.mjs';
 
-// ---------------------------------------------------------------- parameters (chipnet demo)
-const D_SATS = 100_000n;         // the pool denomination (the t-8 chipnet precedent)
-const FEE_DEP = 10_000n;         // per-deposit flush fee f (16f released to the keeper each flush)
-const PHI = 35_000n;             // the withdrawal fee part ⇒ payout = D − PHI = 65,000 sats
+// ------------------------------------------------- parameters (the k=3 self-funding rehearsal)
+// THE OWNER'S DECISIONS (2026-12-12): k=3 (8-deposit flush chunks — the measured k=2 wall recorded in the
+// build spec row 12) and the SELF-FUNDING WITHDRAWAL (the withdrawer pays their own way; no operator subsidy).
+// D = the covenant default 1,000,000 so the withdrawal fee fits beneath it; PHI sized to the REAL chain cost
+// (the measured grades: the N=1 chain ≈ 203k sats all-in, the m1n2 chain ≈ 400k = 200k/note) ⇒ 210k/note
+// covers every shape with margin. f stays 10k: at k=3 each flush releases 8f = 80k > KEEPER_FEE 70k — the
+// flush self-funds and the keeper surplus is 10k (the permissionless bounty for whoever runs the flush).
+const D_SATS = 1_000_000n;       // the pool denomination (the covenant default; PHI must fit beneath it)
+const FEE_DEP = 10_000n;         // per-deposit flush fee f (BATCH·f released at each flush: KEEPER_FEE + the keeper surplus)
+const PHI = 210_000n;            // the SELF-FUNDING withdrawal fee ⇒ payout = D − PHI = 790,000 sats
 const PAYOUT_SATS = D_SATS - PHI;
 const KEEPER_FEE = 70_000n;      // doubles as the flush's miner fee (66.4 KB ⇒ 1.05 sat/B)
-const DEPOSIT_FUND = 113_500n;   // D + FEE + 2,000 deposit fee + 1,500 change
-const POOL_ANCHOR = 500_000n;    // genesis floats (D 100k + W 100k); change returns to the wallet
+const DEPOSIT_FUND = 1_013_500n; // D + FEE + 2,000 deposit fee + 1,500 change
+const POOL_ANCHOR = 2_150_000n;  // genesis floats (D float 100k + the W born at N×D = 2M); change returns to the wallet
 const THREAD_ANCHOR = 100_000n;
 const THREAD_BATON_VALUE = 20_000n;
 const CARRIER_VALUE = 5_000n;    // every R-locked carrier output (the pair plan's fixture)
 const NOTE_TAG = 'pqai q100 chipnet'; // deterministic note-seed tag (chipnet demo grade, archived in the state file)
 const FEE_RATE = 1.1;            // pool txs: fee = ceil(size × 1.1), always ≥ 1 sat/B
 const WALLET_FEE_RATE = 1.05;    // wallet txs
+// THE K-PORT (pusd e27ab4c): the driver reads the SAME env as the engine/covenants — run under
+// PQAI_K_LOG=3 for the k=3 rehearsal pools; unset = k=4 (the deployed shape). The pool is k-BAKED
+// (the D covenant's BATCH, the worker subtree depths) at setup; the driver's round size must match.
+const K_LOG = +(process.env.PQAI_K_LOG ?? 4);
+if (![2, 3, 4].includes(K_LOG)) throw new Error('PQAI_K_LOG must be 2, 3 or 4');
+const BATCH = 2 ** K_LOG;
 
 // ---------------------------------------------------------------- args
 const argv = process.argv.slice(2);
@@ -237,7 +249,7 @@ const walletTx = (inputs, outputs, { feeRate = WALLET_FEE_RATE } = {}) => {
 // ---------------------------------------------------------------- pool state helpers
 const note = (i) => ({ ...noteOf(noteLanes(`${NOTE_TAG} nk`, i), noteLanes(`${NOTE_TAG} r`, i)), index: i });
 const stNote = (i) => { const n = S.notes[i]; return { index: n.index, nk: n.nk.map(BigInt), r: n.r.map(BigInt), nf: n.nf.map(BigInt), leaf: n.leaf.map(BigInt) }; };
-const treeOf = (fi) => tree(S.notes.slice(0, 16 * (fi + 1)).map((x) => x.leaf.map(BigInt)));
+const treeOf = (fi) => tree(S.notes.slice(0, BATCH * (fi + 1)).map((x) => x.leaf.map(BigInt)));
 const tokin = (catInternal, commitment, capability = 'mutable') => ({ amount: 0n, category: Uint8Array.from(catInternal).reverse(), nft: { capability, commitment: Uint8Array.from(commitment) } });
 
 // the Q100 R program: the vk from ANY official pair vector (statement-level, note-independent);
@@ -377,13 +389,13 @@ const phaseDeposits = async () => {
   if (ftxInfo) {
     const un = await myUtxos();
     const outs = un.filter((u) => u.txid === ftxInfo.txid && u.value === DEPOSIT_FUND);
-    if (outs.length === 16) { log(`reusing deposit fund tx ${ftxInfo.txid} (16 outputs unspent)`); ftxId = ftxInfo.txid; }
+    if (outs.length === BATCH) { log(`reusing deposit fund tx ${ftxInfo.txid} (${BATCH} outputs unspent)`); ftxId = ftxInfo.txid; }
   }
   if (!ftxId) {
     const utxos = await myUtxos();
-    const need = 16n * DEPOSIT_FUND + 30_000n;
+    const need = BigInt(BATCH) * DEPOSIT_FUND + 30_000n;
     const { out } = pick(utxos, need);
-    const ftx = walletTx(out, Array.from({ length: 16 }, () => ({ lockingBytecode: P2PKH, valueSatoshis: DEPOSIT_FUND })));
+    const ftx = walletTx(out, Array.from({ length: BATCH }, () => ({ lockingBytecode: P2PKH, valueSatoshis: DEPOSIT_FUND })));
     mustVerify(ftx.txObj, ftx.sourceOutputs, 'deposit fund tx');
     await broadcast(ftx.raw, `deposit fund tx (round ${round})`);
     ftxId = ftx.txid;
@@ -394,7 +406,7 @@ const phaseDeposits = async () => {
   let d = dState();
   let dOp = { ...S.dOutpoint }, dValue = BigInt(S.dValue);
   const built = [];
-  for (let j = 0; j < 16; j++) {
+  for (let j = 0; j < BATCH; j++) {
     // BUG FIX (found by the M1-N dry): S.notes is pushed only AFTER this loop — reading its length
     // here built every note of the round as note(0) (the row-10 rehearsal's 32 notes are all
     // IDENTICAL: same nk/r/leaf — the pool accepted them, every root matched, but the anonymity
@@ -413,13 +425,13 @@ const phaseDeposits = async () => {
     dOp = { txid: Buffer.from(txidOf(tx)).reverse().toString('hex'), vout: 0 };
     dValue = tx.transaction.outputs[0].valueSatoshis;
   }
-  for (let j = 0; j < 16; j++) await broadcast(encodeTransaction(built[j].tx.transaction), `deposit ${S.notes.length + j}`);
+  for (let j = 0; j < BATCH; j++) await broadcast(encodeTransaction(built[j].tx.transaction), `deposit ${S.notes.length + j}`);
   S.notes.push(...built.map(({ n }) => ({ index: n.index, nk: n.nk.map(String), r: n.r.map(String), nf: n.nf.map(String), leaf: n.leaf.map(String) })));
   S.dOutpoint = dOp; S.dValue = String(dValue);
   putD(d);
   saveState(S);
   await waitConfirmed(dOp.txid, `deposit chain tail (round ${round})`);
-  log(`deposits round ${round}: 16 confirmed. next: flush`);
+  log(`deposits round ${round}: ${BATCH} confirmed. next: flush`);
 };
 
 const phaseFlush = async () => {
@@ -432,7 +444,7 @@ const phaseFlush = async () => {
   await broadcast(ftx.raw, 'worker fund tx');
 
   const d = dState(), w = wState();
-  if (d.pending.length !== 16) throw new Error(`flush needs 16 queued leaves, D has ${d.pending.length}`);
+  if (d.pending.length !== BATCH) throw new Error(`flush needs ${BATCH} queued leaves, D has ${d.pending.length}`);
   const tx = flushTx(pool, {
     d, w,
     dUtxo: up(S.dOutpoint.txid, S.dOutpoint.vout, BigInt(S.dValue)),
@@ -475,7 +487,17 @@ const phaseWithdraw = async () => {
   const levels = treeOf(fi);
   const root = treeRoot(levels);
   const notes = leaves.map(stNote);
+  // THE SELF-FUNDING WITHDRAWAL (the owner's order 2026-12-12): the withdrawer's fund tx fronts
+  // tx0-2's fees, and tx3 RETURNS the PHI release as a CHANGE output — proven via the CTX (the CTX
+  // binds outputs[1..] injectively, so the change is part of the proven statement). Net withdrawer
+  // cost = the chain's miner fees ≈ PHI×N (sized): no operator subsidy anywhere. The change address =
+  // whoever runs this (the ops wallet in the driver; the withdrawer's own in a client).
+  const SF_EST = S.sfEst ?? ({ 1: { n3: 11, tx3: 52_000 }, 2: { n3: 12, tx3: 87_000 }, 4: { n3: 12, tx3: 88_000 } })[N];
+  if (!SF_EST) throw new Error('self-funding estimate missing for N=' + N);
+  const fee3target = BigInt(Math.ceil(SF_EST.tx3 * FEE_RATE));
+  const CHANGE = PHI * BigInt(N) + BigInt(SF_EST.n3 - 1) * CARRIER_VALUE - fee3target;
   const payouts = Array.from({ length: N }, () => ({ lockingBytecode: P2PKH, valueSatoshis: PAYOUT_SATS }));
+  payouts.push({ lockingBytecode: P2PKH, valueSatoshis: CHANGE });   // the proven change (index N)
   const ctx = ctxOf(payouts);
   const WLBL = N > 1 ? `${N} notes (${leaves.join(',')})` : `note${leaves[0]}`;   // the label for every broadcast/confirm line
   const hex16 = (x) => BigInt(x).toString(16).padStart(16, '0');
@@ -530,10 +552,12 @@ const phaseWithdraw = async () => {
   for (let j = 1; j < n0; j++) tx0.sourceOutputs[j].valueSatoshis = CARRIER_VALUE;
   for (let j = chained1 + 1; j < n1; j++) tx1.sourceOutputs[j].valueSatoshis = CARRIER_VALUE + perFresh1;
   for (let j = 1; j < n2 - 1; j++) tx2.sourceOutputs[j].valueSatoshis = CARRIER_VALUE + perMid2;
-  // tx3's fee check: inSum − outSum = (n3−1)×5,000 + PHI ≥ size × 1 (asserted, not engineered)
-  const fee3 = BigInt(n3 - 1) * CARRIER_VALUE + PHI * BigInt(N);   // M1-N: N payouts leave N*PHI of fee
-  if (fee3 < BigInt(tx3.txBytes)) throw new Error(`tx3 fee ${fee3} < size ${tx3.txBytes}`);
-  log(`  fees: tx0 ${fee0} (baton in0 ${batonIn0}) · tx1 ${fee1} (${fresh1} fresh × ${CARRIER_VALUE + perFresh1}) · tx2 ${fee2} (${n2 - 2} × ${CARRIER_VALUE + perMid2}) · tx3 ${fee3} (the D−PHI delta)`);
+  // tx3's fee (self-funding): inSum − outSum = (n3−1)×5,000 + PHI×N − CHANGE = the fee3target by
+  // construction; the pads jitter the size ±~700 B so the ratio lands 1.0..1.1 sat/B — assert the floor.
+  const fee3 = BigInt(n3 - 1) * CARRIER_VALUE + PHI * BigInt(N) - CHANGE;
+  if (fee3 < BigInt(tx3.txBytes)) throw new Error(`tx3 fee ${fee3} < size ${tx3.txBytes} (self-funding assert)`);
+  S.sfEst = { n3, tx3: tx3.txBytes };   // the measured estimate for the NEXT withdrawal's change sizing
+  log(`  fees: tx0 ${fee0} (baton in0 ${batonIn0}) · tx1 ${fee1} (${fresh1} fresh × ${CARRIER_VALUE + perFresh1}) · tx2 ${fee2} (${n2 - 2} × ${CARRIER_VALUE + perMid2}) · tx3 ${fee3} = ${(Number(fee3) / tx3.txBytes).toFixed(3)} sat/B · change ${CHANGE} returned`);
 
   // 3b. THE PRE-BROADCAST GATE (the dry-run discipline): all four txs on both VMs with the built
   //     sources (placeholder outpoints — the VM never reads them; the sources' shapes and the

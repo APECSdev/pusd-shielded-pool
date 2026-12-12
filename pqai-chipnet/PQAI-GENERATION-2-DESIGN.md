@@ -207,18 +207,41 @@ Next: the tier fleet (§3), then mainnet on the owner's GO. (The m1n4 shape stay
   cap rule, now applied above the new top). Costs at the new rungs: withdrawal 0.13% at $250,
   0.0033% at $25,000 — value-independent, negligible up high. Amounts compose across tiers;
   a tier = one deployment of the same covenant with a different D (no code change).
-- **k=2 (4-deposit flush chunks) — THE MEASURED WALL (the k-port, pusd `e27ab4c`)**: the
-  k-parameterization BUILT and gated (PQAI_K_LOG 2/3/4; the k=4 default = the deployed shape,
-  73/73 with the outcomes identical to the recorded oracle) — but **k=2 is GEOMETRICALLY
-  IMPOSSIBLE on the six-worker flush shape**: the 28-level path (2 levels longer than k=4's 26)
-  needs 28 compress-levels at ~1.0M op each; every 8-level segment ≈ 8.15M > the 8.03M
-  per-input budget, and 6+7+7+7 = 27 < 28 (the 7/7/7/7 cut blew worker 3 at 89.3% + 1 level).
-  **k=3 (8-deposit chunks) is the measured best on the current shape: 73/73 GREEN** (the flush
-  66,201 B; w3 89.98%, w4-6 ~89%). The trade for the owner's decision: the granularity 8 vs 16
-  (k=3 vs the deployed k=4) at the per-deposit flush cost ~8,275 sats (k=3) vs ~4,150 (k=4).
-  The alternative is the 7-worker flush surgery (+1 worker = +8.03M capacity) — the multi-day
-  shape change. The queue semantics do not change: permissionless deposits from any wallets,
-  flush at exactly 2^k, the cumulative anonymity set = the whole tree under the proven root.
+- **k — DECIDED BY THE OWNER (2026-12-12): k=3 (8-deposit flush chunks)**. The k-port history:
+  the k-parameterization BUILT and gated (PQAI_K_LOG 2/3/4; the k=4 default = the deployed shape,
+  73/73 with the outcomes identical to the recorded oracle) — **k=2 is GEOMETRICALLY IMPOSSIBLE on
+  the six-worker flush shape** (the 28-level path needs 28 compress-levels at ~1.0M op each; every
+  8-level segment ≈ 8.15M > the 8.03M per-input budget; 6+7+7+7 = 27 < 28; the 7/7/7/7 cut blew
+  worker 3 at 89.3% + 1 level). **k=3 = 73/73 GREEN** (the flush 66,201 B; w3 89.98%, w4-6 ~89%).
+  The owner's Q&A settled the semantics for the record: deposits into a chunk may come from ANY
+  wallets (the queue is a shared FIFO pot — that IS the mixing); whoever holds a NOTE SECRET
+  withdraws (the depositing wallet is never needed — the payout goes to any address; M1-N carries
+  several notes in ONE proof); the ONLY withdrawal restriction = the deposit must be in a LANDED
+  FLUSH (in the queue it waits for the chunk to fill; in the tree it is withdrawable FOREVER — the
+  cumulative tree carries every landed note under every later root: the wrap gate proves a flush-0
+  note withdrawing against root 16). The stranding corner (a dying tier leaves ≤ 2^k−1 queued) is
+  relieved by the permissionless top-up: anyone deposits the missing slots — ordinary withdrawable
+  notes — and the chunk flushes, landing everyone. No admin key exists anywhere.
+- **THE SELF-FUNDING FEE MODEL (the owner's order 2026-12-12: "let's make the withdrawal
+  self-funding too")** — every fee is prepaid by the users; no operator subsidy exists anywhere:
+  - **The deposit leg**: the depositor pays D + f (f = the per-deposit flush share, 10,000 sats).
+  - **The flush leg**: the covenant releases BATCH×f per flush; it pays the flush's own miner fee
+    (KEEPER_FEE = 70,000) and the SURPLUS goes to a keeper output at an address the flush-runner
+    chooses — a permissionless, PAID public duty, funded entirely by the prepaid f's. At k=3:
+    8×10,000 = 80,000 released per flush; the keeper surplus = 10,000. Even a self-rescue by a
+    stranded depositor costs zero in flush fees.
+  - **The withdrawal leg**: PHI is sized to the REAL chain cost (the measured grades: the N=1 chain
+    ≈ 203k sats all-in; the m1n2 chain ≈ 400k = 200k/note) ⇒ **PHI = 210,000 flat per note** at
+    D = 1,000,000 (the covenant default — PHI must fit beneath D; the demo D = 100,000 could never
+    be self-funding and that is disclosed). The mechanics: the withdrawer's own fund tx fronts
+    tx0-2's fees, and tx3 RETURNS the PHI release as a CHANGE OUTPUT — proven via the CTX (the CTX
+    binds outputs[1..] injectively, so the change is part of the proven statement; the W covenant
+    pins no output count and the beyond-T tokenless checks admit it). Net withdrawer cost = the
+    chain's miner fees ≈ PHI×N, by sizing. The first run's estimate table is self-correcting: the
+    state records the measured {n3, tx3} and the next withdrawal sizes its change from it.
+  - **Honest record**: the chipnet rehearsals ran a placeholder PHI (35,000) under-sized against
+    the real chain cost (~300k sats of the rehearsal wallet's subsidy in the m1n2 run) — disclosed
+    on the research page and corrected in the driver BEFORE the tier fleet.
 - **Deployment**: each tier = its own category (its own D + W + ring); the driver is already
   parameterized; a fleet manifest (the registry holds one entry per tier).
 - **The honest trade, published**: 8 tiers split deposit volume 8 ways — per-tier anonymity

@@ -207,12 +207,18 @@ Next: the tier fleet (§3), then mainnet on the owner's GO. (The m1n4 shape stay
   cap rule, now applied above the new top). Costs at the new rungs: withdrawal 0.13% at $250,
   0.0033% at $25,000 — value-independent, negligible up high. Amounts compose across tiers;
   a tier = one deployment of the same covenant with a different D (no code change).
-- **k=2 (4-deposit flush chunks)**: deposits withdrawable after 4 same-tier deposits; flush
-  fee ≈ 12,500 sats/deposit (~$0.023); flush tx ≈ 37 KB; anonymity granularity 4. The k=2
-  rebuild = the D/W covenant re-parameterization (K_LOG, the worker CUTS split, the flush blob)
-  + the gates re-run. The queue semantics do not change: permissionless deposits from any
-  wallets, flush at exactly 2^k, the cumulative anonymity set = the whole tree under the
-  proven root.
+- **k=2 (4-deposit flush chunks) — THE MEASURED WALL (the k-port, pusd `e27ab4c`)**: the
+  k-parameterization BUILT and gated (PQAI_K_LOG 2/3/4; the k=4 default = the deployed shape,
+  73/73 with the outcomes identical to the recorded oracle) — but **k=2 is GEOMETRICALLY
+  IMPOSSIBLE on the six-worker flush shape**: the 28-level path (2 levels longer than k=4's 26)
+  needs 28 compress-levels at ~1.0M op each; every 8-level segment ≈ 8.15M > the 8.03M
+  per-input budget, and 6+7+7+7 = 27 < 28 (the 7/7/7/7 cut blew worker 3 at 89.3% + 1 level).
+  **k=3 (8-deposit chunks) is the measured best on the current shape: 73/73 GREEN** (the flush
+  66,201 B; w3 89.98%, w4-6 ~89%). The trade for the owner's decision: the granularity 8 vs 16
+  (k=3 vs the deployed k=4) at the per-deposit flush cost ~8,275 sats (k=3) vs ~4,150 (k=4).
+  The alternative is the 7-worker flush surgery (+1 worker = +8.03M capacity) — the multi-day
+  shape change. The queue semantics do not change: permissionless deposits from any wallets,
+  flush at exactly 2^k, the cumulative anonymity set = the whole tree under the proven root.
 - **Deployment**: each tier = its own category (its own D + W + ring); the driver is already
   parameterized; a fleet manifest (the registry holds one entry per tier).
 - **The honest trade, published**: 8 tiers split deposit volume 8 ways — per-tier anonymity

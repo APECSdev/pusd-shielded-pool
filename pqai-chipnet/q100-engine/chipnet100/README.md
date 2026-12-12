@@ -51,6 +51,37 @@ The parameters (D 1,000,000 / f 10,000 / PHI 210,000 / KEEPER_FEE 70,000 / POOL_
 2,150,000 / DEPOSIT_FUND 1,013,500) + the k (PQAI_K_LOG=3) are per-pool deployment parameters
 set at setup/genesis.
 
+## THE LIVE k=3 SELF-FUNDING CHIPNET REHEARSAL — COMPLETE (2026-12-12, all confirmed, merkle-verified)
+
+The owner's GO; the full lifecycle at the production parameter set (D 1,000,000 / PHI 210,000 /
+k=3 / N=2 m1n2), funded by 100 faucet claims (20M sats). **EVERY size, fee, and output byte-exact
+the dry prediction** — the self-funding model is LIVE-PROVEN:
+
+- thread mint (baton) `eaf6302cbe31defb53424c57b81606817fa6ffe446d032c9edeb37bf39034128` (253 B) ·
+  genesis (D + W) `be8ead18abc10d9c2033e2f76e3adb2e6c41eddd116a5c5aaef42450e7844b16` (477 B, block
+  **371674**) — D born 1,000 sats at `aa20faa04c1808152b67a09a568c73fb821ca8fb320c1714f3a59dff1df8eba975c387`,
+  W born 2,000,000 = N×D at `aa202d4e4892d8b90a8f9cd4e5f881c66a0be77210feecb7adaf38ae4f683a33f59e87`
+- 16 chained deposits (763 B each, 8+8) via the fund txs `55c861c5…` / `20f752ef…` (8 × 1,013,500)
+- **flush 0 `cc0b7df3c99a4821a010580a7ed4709d90b93160743b7673e09cf6c64bfc3884` and flush 1
+  `3b2386aba4a81e175792cc21219510bd30244f92ac4560cf76edfd58751b80a5` — both 66,391 B** (blocks
+  **371676** / **371679**), both flush roots byte-equal the offline tree; the pool VM pre-pass:
+  D 20.06%, the workers 89.48% (the k=3 measured class)
+- **the m1n2 pair withdrawal (notes 0,1 @ root 0)**: the fund tx `3874745c…` (4,988 B) fronts the
+  chain's fees; tx0 (A-opener) `fdc72f4c289eeb1f78f1b32f802fa403c64419fbf6631fed8820de590e6d2ca3`
+  (87,445 B) @ **371687** · tx1 (A-tail) `a28eb9516d18756b189d457b163a96e90d78040b39fe0c08bace68637414ef96`
+  (87,200 B) @ **371688** · tx2 (B-opener) `24935460e58eae2b57fb04a7bb70410fe5b665937658609752c703ef5289febb`
+  (97,599 B) @ **371688** · tx3 (B-tail + W) `195755b07560bc1d0993f1f73c75dd99f1cf712e79da395a0bd4130933afb88a`
+  (86,514 B) @ **371689**
+- **fees 96,190 + 95,921 + 107,359 + 95,701 = 395,171 = 1.106 sat/B** (the exact dry figures);
+  **tx3's outputs LIVE-verified: the W 160,000 · two 790,000 payouts at the ops wallet ·
+  THE PROVEN CHANGE OUTPUT 379,299 sats returned** — byte-exact the dry
+- the pool: category `e909932963d147d54783…`, thread `e4db0753e6e631306e14…`; final state 16 notes,
+  2 roots, count 16, queue 0; the public queue-scan reproduces it from the chain alone
+- the net withdrawer cost = the miner fees (~400k sats all-in incl. the fund tx = the m1n2 measured
+  class); the prepaid PHI 2 × 210,000 covered it with margin — **NO operator subsidy anywhere in the run**
+
+State file `pqai100-sfk3-chipnet-state.json` (mode 600); log `/tmp/sfk3-live.log` on the VM.
+
 ## The public flush-queue probe (the owner's ask 2026-12-12: "is there any way to know what the current flush queue is?")
 
 **YES — the queue is fully public on chain, by design.** Every deposit is a plain transaction

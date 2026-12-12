@@ -480,7 +480,12 @@ on both stacks (r/ untouched) because the row-8 w/ Z40 rework retired the digest
 SHARED w/ tree (smt.mjs/wcov.mjs modified Dec 11); the byte-identity leg — GATE 1's actual purpose —
 is GREEN. The w/ tree is left alone (it serves the deployed 40-B covenants).
 
-**Remaining M1-N**: the driver `--notes` flow + the chipnet rehearsal (the live pool holds 32 notes
-at root 0 — the exact m1n2 shape). The measurement harnesses: `dbg-true.mjs` (the unlimited-VM
+**M1-N COMPLETE — THE DRIVER SHIPPED (pusd `ebd69b0`) AND THE REAL REHEARSAL CONFIRMED ON CHIPNET
+(2026-12-12)**: a fresh N=2 pool — genesis `04f50886…` @370869, 16 DISTINCT deposits @370872 (the
+deposits-index bug found by the dry run; the row-10 set was degenerate), the flush `41113e8a…`
+@370874, the 2-note withdrawal the 4-tx chain `e8003246…`/`40c89922…`/`0e991696…`/`d08892ab…`
+(358,724 B) CONFIRMED @370887 — 2×65,000-sat payouts, the W N-insert advanced on chain, both proofs
+verified by the network. The full record: the chipnet100 README + the build-spec row 11. The
+measurement harnesses: `dbg-true.mjs` (the unlimited-VM
 true-op probe), `dbg-code.mjs` (the per-parts CODE op), `pushlaw.mjs` (the push-cost law),
 `vkprobe.mjs` (the vk geometry), `test-wn100.mjs` (the W-N battery).

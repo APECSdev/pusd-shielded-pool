@@ -167,7 +167,17 @@ values (ROOT[4]‖NF[4]‖CTX[4]).
 - **MEASURED (the Rust tranche, pusd `186ee43`)**: m1n2 = 106,746 B (width 37, nPub 19 = ROOT[5]‖NF₀[5]‖NF₁[5]‖CTX[4], 106 constraints/row), m1n4 = 107,938 B (width 42, nPub 29, 122/row — only +1.2 KB over N=2); both prove+verify+round-trip; the ×2 DS pairs byte-divergent with cross-challenger rejections; **the exhaustive mutation sweeps 75,776/75,776 (m1n2) and 172,032/172,032 (m1n4) ALL CAUGHT**; the λ re-check: **m1n2 λ_IOP 127.92 (query-bound, m=4), m1n4 126.66 (query-bound, m=3)** — the BHT 320-bit bound (106.67) still binds both → **the ≥ 100-bit quantum posture holds for every M1-N shape**.
 - **The engine fit (pusd `25f318c`, all gates green)**: the m1n2 grade 344,203 B over 4 tx (FIN 97.6%, QRY 94.5%); the m1n4 grade 360,147 B over 4 tx (FIN 95.9%, QRY 93.2%) — via the sized pads (the measured true-op instrument: the density-limited VM's op reading is DEATH-CENSORED; the unlimited VMs give the true ops and the pads buy ~799 op/B net), the 4-tx plan spread for the 100-KB whole-tx gate, the m1n4 parts rebalance (the op-balanced [[0,29],[29,50],[50,122]] — partsOf balances code bytes, not runtime op, and the R's ~48 B/blob SHA-pins cap nc at 3), and the m1n≥4 baton pad shrink. The N=1 shapes BYTE-IDENTICAL throughout (179,477 B grade; the row-8 pair shape).
 - **The W N-insert (pusd `8803faf`, the battery green)**: wcov buildW runs N CHAINED SMT walks (walk i proves K_i ABSENT in the root that already carries inserts 0..i-1 — the absence chain itself rejects a duplicated key on chain; explicit pairwise NF checks close the key-collision corner); the W output-0 value drops N×D; N=1 BYTE-IDENTICAL (671 B). The honest N=2 ACCEPT (W unl 1,069 B, redeem 871 B), N=4 ACCEPT (1,644/1,294 B); the state advance chains; all four negative classes (duplicated NF, stale-chain, already-present key, value underpay) REJECT. The PAIR GATES fully green with the W as a gate member: N=1 273,158 B / m1n2 358,692 B / m1n4 366,246 B, every whole-tx ok.
-- **Remaining**: the driver `--notes` flow + the chipnet rehearsal (the live pool already holds 32 notes at root 0 — the exact m1n2 shape), then the tier fleet (§3), then mainnet on the owner's GO.
+- **COMPLETE (2026-12-12)**: the driver `--notes` flow (pusd `ebd69b0`; the full dry lifecycle green
+end-to-end; the deposits-index bug found by the dry — the row-10 notes were degenerate, fixed) + THE
+REAL CHIPNET REHEARSAL, all CONFIRMED merkle-verified: a fresh N=2 pool (pool cat `c99e0809…`),
+genesis `04f50886…` @370869, 16 DISTINCT deposits @370872, the flush `41113e8a…` (66,577 B) @370874
+with the root == the offline tree, then **the first N=2 domain-separated post-quantum STARK withdrawal
+on a live network** — the m1n2 pair proved in 231 s, the 4-tx chain `e8003246…` → `40c89922…` →
+`0e991696…` → `d08892ab…` (358,724 B over 4 txs + the 5,270-B fund), CONFIRMED @370886/370887, 2
+payouts of 65,000 sats executed publicly, the W N-insert advanced on chain with both nullifier keys,
+the receipt chain complete — both proofs verified by the network. **M1-N IS BUILT, GATED, AND LIVE.**
+Next: the tier fleet (§3), then mainnet on the owner's GO. (The m1n4 shape stays bench-proven; a
+4-note rehearsal = the same driver with `--n 4`.)
 
 ## 3. The tier fleet — 8 pools × k=2
 

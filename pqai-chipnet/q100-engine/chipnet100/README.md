@@ -66,15 +66,18 @@ State: `pqai100-chipnet-state.json` (mode 600 — it carries the 32 notes' nk/r 
 Prover: `prover/target/release/pq-pool-prover pair --case m1q100@LEAF@0@CTX@WIT --set Q128 --seed K --out F`
 (the 158-lane witness: nk[4] r[4] + 30 siblings × 5 lanes).
 
-**M1-N STATUS (2026-12-11, the owner's GO)**: the prover cases `m1n<N>@LEAF0,LEAF1,…@0@CTX@WIT`
+**M1-N STATUS (the driver DONE — pusd `ebd69b0`; the FULL DRY LIFECYCLE GREEN; the real rehearsal pending the chipnet electrum recovery)**: the prover cases `m1n<N>@LEAF0,LEAF1,…@0@CTX@WIT`
 (m1n2 106,746 B / m1n4 107,938 B, the mutation sweeps 100% caught, the λ re-check ≥ 100-bit holding),
 the engine fit (the m1n2/m1n4 grades + pair gates green: 344,203 / 358,692 / 360,147 / 366,246 B, the
-N=1 shapes byte-identical), and the W N-insert covenant (the chained absence walks, the battery green)
-are ALL BUILT AND GATED — see the engine README's M1-N section + the build-spec row 11. **THE REMAINING
-WORK IS THIS DRIVER'S `--notes i,j,…` FLOW**: the m1n case with the comma leaf list, the 19/29-lane pis
-check, the [[1]×6]×4 pair counts + the sized pads, wSpendN (pool100), the N×(D−PHI) payouts, nextStateN.
-The live pool already holds 32 notes at root 0 — the exact m1n2 shape (any two leaves {a,b} @ root 0).
-Dry-run first per the standing discipline.
+N=1 shapes byte-identical), the W N-insert covenant (the chained absence walks, the battery green), and
+THE DRIVER `--notes i,j,…` FLOW are ALL BUILT AND GATED — the full dry lifecycle GREEN end-to-end (16
+DISTINCT deposits → flush → the m1n2 pair → the pis check → all four pre-passes incl. the W at 49.15% →
+the 4-tx chain → 2×65,000-sat payouts → the state advance). **NOTE: the m1n rehearsal needs a FRESH pool
+born at N=2** — the W covenant is N-baked at genesis (the deployed row-10 pool's W is the N=1 build, and
+its 32 notes are the degenerate all-identical set per the deposits-index bug below): `setup → genesis
+--n 2 → deposits → flush → withdraw --notes 0,1 --root 0` on a fresh `--state` file. Blocked at the
+last session's end on a chipnet-wide electrum outage (ninja + imaginary both accept TCP, answer nothing;
+the watcher at /tmp/el-watch.sh probes every 3 min). Dry-run first per the standing discipline.
 
 **THE DEPOSITS-INDEX BUG (found by this tranche's M1-N dry run, fixed in the same session)**: the
 deposits loop read `S.notes.length` for each note's derivation index, but the batch is pushed only

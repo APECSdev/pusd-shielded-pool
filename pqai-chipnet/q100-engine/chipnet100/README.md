@@ -82,6 +82,80 @@ the dry prediction** — the self-funding model is LIVE-PROVEN:
 
 State file `pqai100-sfk3-chipnet-state.json` (mode 600); log `/tmp/sfk3-live.log` on the VM.
 
+## THE WALLET INTEGRATION — PHASE 1 SHIPPED (2026-12-13; the owner's directive: "let's implement this in the Nito Cash wallet, which is still on Chipnet")
+
+**THE FIRST AUTHORIZED nito.cash COMMIT PER THE OWNER'S EXPLICIT INSTRUCTION** (the repo-scope
+rule's exception clause exercised: the owner named the action). Phase 1 = the wallet-side
+foundation, committed at nito.cash `4c23929` (`apps/web/src/lib/pool/pqai/`):
+
+- `registry.js` — the seven chipnet tier pools (D/W lockings read VERBATIM off each genesis tx,
+  the authority) + the staged mainnet ladder + the self-funding params (f 10k / PHI 210k /
+  BATCH 8 / N 2) + the `tierCanWithdraw` / `depositCost` helpers.
+- `queue.js` — the public flush-queue indicator over the wallet's existing FulcrumCluster: per
+  tier the queue depth, until-flush, the flush count, and the withdrawable flag — public chain
+  only, no server, no operator.
+- `hash.js` — the note crypto family (the width-12 Poseidon2-Goldilocks mirror, the constants
+  inlined for the browser, the genesis-parity oracle noted) + the OS-CSPRNG note-secret
+  convention (the demo tag generator NEVER ships in the wallet).
+- `README.md` — the phased plan: **Phase 2 = deposits (NO prover needed — the deposit is a
+  plain 763-B covenant spend; the wallet's FIFO queue position becomes the note's leaf index
+  at flush)**; **Phase 3 = withdrawals = THE S6 BROWSER PROVER (the named not-yet-built item —
+  the Q100 Rust prover -> WASM; until S6 ships the wallet must not offer a withdrawal button)**.
+
+**THE $83k CLARIFICATION (the owner's question, recorded):** the figure was the PROJECTED
+permanent lock of the OLD M1-N anchor design AT MAINNET SCALE (2·D per pool × the seven real
+tiers = 33.32B sats = 333.2 BCH ≈ $83k at $250/BCH) — never spent, never incurred; the
+covenant-source audit found no genesis floor exists, the float-anchor ruling (live on all seven
+chipnet pools) removed it, and the whole fleet's genesis capital is now ~2.5M sats (~$0.56).
+**THE FUND-RAISE CONTEXT:** the mainnet launch fund covers the deposit/liquidity capital pushed
+through the pools (recoverable via withdrawals; net cost = the fees) + the operational runway —
+NOT pool anchors.
+
+## THE TIER FLEET — LIVE ON CHIPNET (2026-12-12, the owner's GO; seven pools, all confirmed)
+
+The per-tier parameterization (one driver, `PQAI_D`/`PQAI_PHI`/`PQAI_TAG` env) + **THE W-ANCHOR
+RULING**: the W covenant has NO genesis value floor (only the per-tx deltas are enforced), so the
+fleet runs the FLOAT anchor (W born at 100k — the library's own default) — W = the live backing
+exactly at all times, the fail-closed property holds (no roots before a flush), and the mainnet
+ladder's anchor cost drops from ~333 BCH to ~$0.56. A `D ≤ PHI` guard refuses withdrawals the tier
+cannot self-fund (every mainnet tier ≥ 10M ≫ PHI 210k; the chipnet small tiers simply don't prove
+withdrawals — their D is below the real chain cost).
+
+The seven tiers at the 1/1000th ladder (the denominations on chipnet are arbitrary — the wallet
+cannot carry real-tier deposit proofs; the MECHANICS are what's proven; mainnet gets the real
+ladder {10M·50M·100M·500M·1B·5B·10B} on its own GO):
+
+| tier | D (sats) | genesis | flush | W after (the dispatch, live) |
+|---|---|---|---|---|
+| 1 | 10,000 | `636538feef663a44ff84b691aeeac34bf34a4bf95e56923c9b666e09b7aa19c7` | `c2c9efa5…` 66,389 B @371826 | 180,000 = 100k + 8×10k |
+| 2 | 50,000 | `892b248d802d94a6889be76dd1e3f44bde25a3af343bfc51ccb97596662dd794` | `d1e76c4f…` 66,391 B @371828 | 500,000 = 100k + 8×50k |
+| 3 | 100,000 | `1971f8d612e7b33b2e74f974c2db77601406bec6486b9ff27ab6286b2a4747c2` | `31430597…` 66,391 B @371831 | 900,000 = 100k + 8×100k |
+| 4 | 500,000 | `ecb1c82319e93a4753912bbe5c22ea75fd9161cccb276d86b1caa4df3561f409` | — (awaiting depositors) | 100,000 (the float) |
+| 5 | 1,000,000 | `ac413b3782b8f6ef01a6c3f32684bafc13e98f7bb77d5a98a4d9603a36a5d681` | `44abeb3a…` 66,391 B @371844 | 6,100,000 = 100k+8M−2M (post-withdrawal) |
+| 6 | 5,000,000 | `8ff689cde95f4f497068d56f9be9bad4228b9750d2536031b84d144d729a7143` | — (awaiting depositors) | 100,000 (the float) |
+| 7 | 10,000,000 | `8ca7a6443fa1e331d4321d49fdad00571df92632c0e0aca2b6a742a1158302d0` | — (awaiting depositors) | 100,000 (the float) |
+
+**The tier-5 (1M) full self-funding lifecycle under the FLOAT anchor** — the exact mainnet shape:
+flush `44abeb3a2edba323131b797a0c60a428f2293eb9ceed9cd2a1192531061f8303` @371844, then the m1n2
+pair withdrawal (notes 0,1 @ root 0): the fund tx + the 4-tx chain `a0213276…` (A-opener, 87,445
+B) / `bcdc76d0…` (A-tail, 87,200 B) / `cd1f76fa…` (B-opener, 97,599 B) / `ac97dbe6…` (B-tail + W,
+86,514 B) — **CONFIRMED @ block 371866**. Fees 96,190+95,921+107,359+95,701 = **395,171 = 1.106
+sat/B** (byte-identical the sfk3 class); tx3's outputs chain-verified: the W **6,100,000** =
+100k+8M−2M (the float arithmetic exact) · two 790,000 payouts · the proven change 379,299
+returned. Net withdrawer cost = the miner fees, exactly — no operator subsidy anywhere.
+
+**`fleet-scan.mjs` — THE PUBLIC FLEET TABLE** (the queue/flush count per tier from the chain
+alone): the lockings are READ OFF EACH POOL'S GENESIS TX on chain (the authority — derived
+lockings hit the covenant-successor landmine and read empty histories). Verified output: tiers
+1/2/3/5 each 1 flush, tiers 4/6/7 zero deposits (the real mainnet state), all queues 0,
+8-until-flush at every tier. State files `fleet-t{1..7}-state.json` (600, untracked); the run
+logs `/tmp/fleet-live.log` + `/tmp/fleet-t5.log` (VM).
+
+Funding note (the honest ledger): the fleet-era wallet delta = **−2,953,301 sats** (verified
+tx-by-tx); the wallet's larger drop during the day was the SFK3 pool's own 16.16M of locked note
+backing (by design — the note secrets sit in the sfk3 state, withdrawable anytime). The 60 extra
+faucet claims (+12M) funded tier 5's round.
+
 ## The public flush-queue probe (the owner's ask 2026-12-12: "is there any way to know what the current flush queue is?")
 
 **YES — the queue is fully public on chain, by design.** Every deposit is a plain transaction

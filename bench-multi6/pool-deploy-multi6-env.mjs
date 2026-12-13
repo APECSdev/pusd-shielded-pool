@@ -271,10 +271,13 @@ const record = {
         locking: H.locking.length, lockingHex: binToHex(Uint8Array.from(H.locking)),
     },
     envelope: {
-        payloadLen: envPins.envHeader ? 605 : 605,
+        payloadLen: 5 + envPins.envContentLen,   /* magic(4) ‖ ver(1) ‖ content(600) = 605; the 3-B push header rides alongside */
         floatUnlockLen: envPins.floatUnlockLen,
         headerHex: binToHex(Uint8Array.from(envPins.envHeader)),
+        magicHex: binToHex(Uint8Array.from(envPins.envMagic)),
+        verHex: binToHex(Uint8Array.from(envPins.envVer)),
         contentLen: envPins.envContentLen,
+        hUnlockPushLen: envPins.hUnlockPush.length,
     },
     category: CATEGORY,
     anchorTxid, mintTxid, deployTxid,

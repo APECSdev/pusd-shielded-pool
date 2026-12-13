@@ -6,7 +6,23 @@ Zero-knowledge privacy pool (zkSNARKs) for the **Paryon (PUSD)** stablecoin on B
 [nito.cash](https://github.com/APECSdev/nito.cash) **Private Payments**
 (BCH Blaze 2026 submission).
 
-> ## ⚡ CURRENT GENERATION: BLS12-381 (2026-12-08)
+> ## ⚡ CURRENT GENERATION: multi6 (generation 4 — the MULTI-ASSET pool, BLS12-381)
+>
+> The current product generation: **one tree for ANY fungible CashToken + BCH** — the category
+> lives inside the private note commitments, per-category conservation is enforced in-circuit,
+> and **the miner fee is carved INSIDE THE PROOF** (transfer-class actions are signature-free —
+> no fee input UTXO, no operator anywhere). **Live on BCH mainnet with real PUSD** (the full
+> five-class action matrix confirmed, conservation exact) and on chipnet. The **note-delivery
+> ENVELOPE revision** (design v2 —
+> [`MULTI6-ENVELOPE-CARRIER-DESIGN.md`](MULTI6-ENVELOPE-CARRIER-DESIGN.md)) is deployed on
+> chipnet as the Nito wallet's default pool and **passed the eight-leg acceptance including
+> the destructive-restore wipe**: every action's three encrypted out-note packets ride the
+> float input's scriptSig inside the action transaction itself (presence + shape enforced
+> on-chain, packet content opaque), delivery is atomic, and recovery is seed-only by scan —
+> the circuit, the ceremony and the proving assets untouched. The receipts:
+> `hushyourmoney/docs/MULTI6-ENVELOPE-ACCEPTANCE-2026-12-15-NITO.md`.
+
+> ## GENERATION 3: BLS12-381 single-asset (2026-12-08)
 >
 > After the **Ethereum Foundation's 2026-12-06 security warning** declared BN254 insecure
 > against classical (non-quantum) attackers, the pool was **fully migrated to BLS12-381 within
@@ -49,6 +65,8 @@ pool output, many private payments can settle in the same block. (Executed on th
 | `CIRCUIT-DESIGN.md` | The Circom / Groth16 joinsplit circuit (note commitments, nullifiers, Merkle tree) |
 | `COVENANT-DESIGN.md` | The CashScript pool covenant (state machine, action-hash binding) |
 | `GENERALIZED-SHIELDING.md` | Why "one assetCategory" is a deployment choice (not a circuit/contract limit) + the per-asset & multi-asset generalization paths |
+| `MULTI6-COVENANT-PORT-DESIGN.md` | The generation-4 multi-asset port: the wire, the class dispatch, the in-proof fee carve, the multi2 verdict |
+| `MULTI6-ENVELOPE-CARRIER-DESIGN.md` | The generation-4 note-delivery envelope (design v2, the float-scriptSig carrier): atomic delivery, seed-only recovery — deployed + accepted |
 
 ## Main README
 

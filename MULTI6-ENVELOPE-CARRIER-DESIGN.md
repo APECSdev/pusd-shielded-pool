@@ -7,6 +7,16 @@ is THE ONLY PATH ("YES! THIS IS THE ONLY PATH WE WILL PURSUE — FORGET ABOUT EV
 This document confirms it is buildable exactly as ruled, with the circuit, the ceremony, and the
 proving assets all untouched.**
 
+**UPDATE — DEPLOYED + ACCEPTED END-TO-END (all on-chain facts 2026-12-13; the receipts:
+`hushyourmoney/docs/MULTI6-ENVELOPE-ACCEPTANCE-2026-12-15-NITO.md`): the chipnet env pool
+`a7c68a3ced4e…` (deploy `a606d2be…` @ block 372,625; program 7,671 B sha256 `f8601793…`; the
+build record `bench-multi6/pool-build-multi6-env-a7c68a3c.json`) is LIVE as the Nito wallet's
+chipnet default, the eight-leg acceptance PASSED (DS/DE/T/E/U @ blocks 372,651–372,665 +
+breceive + THE DESTRUCTIVE-RESTORE WIPE + bcheck — the scan returned every note seed-only),
+the m6Outbox is RETIRED (delivery atomic), and every §8 tranche step is done. Every txid +
+block re-verified on chain by Hush; the DS's input-6 envelope decoded byte-for-byte — 653 B,
+exactly this design's wire.**
+
 ## 0. THE VERDICT
 
 **CONFIRMED — POSSIBLE.** The envelope rides INSIDE the action transaction as an extra push in

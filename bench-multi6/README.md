@@ -98,6 +98,38 @@ snarkjs CLI note: `groth16 fullprove <input> <wasm> <zkey> <proof> <public>` —
 BEFORE the zkey; the input JSONs must carry NO extra fields (the witness calculator rejects
 unknown signals: "Too many values for input signal …").
 
+## THE ENVELOPE REVISION BENCH + THE DEPLOYED RECORD (2026-12-13 — GREEN, then LIVE)
+
+`pool-hook-multi6-env.mjs` (the M-env hook block: presence + shape pinned on input 6's
+unlocking) + `envelope-multi6.mjs` (the envelope constants) + `pool-build-multi6-env.mjs` /
+`pool-deploy-multi6-env.mjs` (the env H-locking + the envelope-revised hooked program + the
+BUILD-RECORD output the client generator consumes). All four tranches GREEN on the real
+bch-2026 VM in BOTH modes:
+
+- **Tranche 1/1b — the full class matrix + the envelope:** all seven positive shapes (E
+  transfer-fee, E multi2 zero-flow, T, DS, DS+change, DE, U) with the envelope push ACCEPTED
+  + the 21-gate original rejection battery + the 6-gate envelope battery across classes
+  (presence/magic/tail/version/push-smuggling REJECTED, content swap ACCEPTED — the opacity
+  window).
+- **Tranche 2 — liveness + red team:** the 64-case sweep 64/64 with the packet push on every
+  float (envelope op cost 0.5% of the float budget, 99.50% margin; the original margins
+  byte-stable) + the red team 73/73 (the full stock battery re-verified against the revised
+  program, 45 owner checks 0 missed, + the 5-case envelope section).
+- **Tranche 4 — the DEPLOYED build record:** `pool-build-multi6-env-a7c68a3c.json` — the
+  chipnet env pool `a7c68a3ced4e…` @ block 372,625 (deploy `a606d2be…`, 733 B): the deployed
+  program blob 7,671 B sha256 `f8601793…`, R 170 B, the walks = the deployed generation's
+  construction (category-pinned: walkA `aa20e0144cf3…`, walkB `aa20e7d68f83…`), the env H
+  `aa20ef09ddba…`, the envelope pins (payload 605, float unlocking 653, header `4d5d02`,
+  magic `NE02`, ver 1) — the provenance of nito.cash's generated program-env.js.
+
+DEPLOYED + ACCEPTED END-TO-END (the receipts:
+`hushyourmoney/docs/MULTI6-ENVELOPE-ACCEPTANCE-2026-12-15-NITO.md`): the pool is live as the
+Nito wallet's chipnet default; the eight-leg wallet acceptance PASSED (DS `b7ac09c4…`
+@372,651 → DE `5e37bb89…` @372,654 → T `6c678998…` @372,657 → E `1233c076…` @372,661 → U
+`b01f96ef…` @372,665 → breceive → THE DESTRUCTIVE-RESTORE WIPE → bcheck); the m6Outbox is
+RETIRED. Every txid + block re-verified on chain by Hush (chipnet.bch.ninja); the DS's
+input-6 envelope decoded byte-for-byte (653 B, exactly the pinned wire).
+
 ## The run recipe (VPS)
 
 ```bash
